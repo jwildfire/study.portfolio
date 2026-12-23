@@ -1,7 +1,9 @@
 # Copied from gsm.kri (Gilead Sciences, Apache License 2.0), file
 # inst/workflow/2_metrics/kri0001.yaml at v1.7.0. See NOTICE and SOURCE.json
 # beside this file. Changed here, and nothing else:
-#   1. spec: reads ADaM_ADAE and ADaM_ADSL in place of Mapped_AE and Mapped_SUBJ;
+#   1. spec: reads ADaM_ADAE and ADaM_ADSL in place of Mapped_AE and Mapped_SUBJ,
+#      and in its columns, SUBJID, SITEID and STUDYDUR in place of subjid, invid
+#      and timeonstudy;
 #   2. a new step, Enrolled_ADSL, keeps the enrolled participants of ADaM_ADSL,
 #      as gsm.mapping's SUBJ mapping keeps those of Raw_SUBJ;
 #   3. Input_Rate reads Enrolled_ADSL and ADaM_ADAE, with SUBJID, SITEID and

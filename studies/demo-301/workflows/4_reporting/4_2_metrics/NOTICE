@@ -11,7 +11,8 @@ copy in tests/fixtures/gsm.kri/kri0001.yaml. That copy's sha256 (a25e831f...) eq
 an earlier local copy taken at the same commit, which is all that has been compared.
 
 Changes made to the copy (section 4(b) of the license), also listed at the top of the file:
-1. spec: reads ADaM_ADAE and ADaM_ADSL in place of Mapped_AE and Mapped_SUBJ;
+1. spec: reads ADaM_ADAE and ADaM_ADSL in place of Mapped_AE and Mapped_SUBJ, and in its
+   columns, SUBJID, SITEID and STUDYDUR in place of subjid, invid and timeonstudy;
 2. a new step, Enrolled_ADSL, keeps the enrolled participants of ADaM_ADSL (ENRLFL = 'Y');
 3. Input_Rate reads Enrolled_ADSL and ADaM_ADAE, with SUBJID, SITEID and STUDYDUR in place
    of subjid, invid and timeonstudy;
