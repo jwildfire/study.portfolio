@@ -15,7 +15,7 @@ test_that("demo-301's copy of sim.data's workflows matches its SOURCE.json", {
 })
 
 test_that("the copy check fails on a changed, an added or a missing file", {
-  copy <- copy_dir(raw_copy_dir, tempfile("raw-copy-"))
+  copy <- copy_dir(raw_copy_dir, local_temp("raw-copy-"))
   expect_length(check_raw_copy(copy, error = FALSE), 0)
 
   f <- file.path(copy, "leaf", "raw_randomization.yaml")
@@ -39,7 +39,7 @@ test_that("the copy's tree hash is worked out from its bytes", {
   files <- raw_copy_files(raw_copy_dir)
   expect_equal(git_tree_id(raw_copy_dir, files), "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d")
   # The same bytes under another name make another tree.
-  copy <- copy_dir(raw_copy_dir, tempfile("raw-copy-"))
+  copy <- copy_dir(raw_copy_dir, local_temp("raw-copy-"))
   file.rename(file.path(copy, "README.md"), file.path(copy, "README.txt"))
   renamed <- sort_c(sub("README.md", "README.txt", files, fixed = TRUE))
   expect_false(identical(git_tree_id(copy, renamed), "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d"))
@@ -48,7 +48,7 @@ test_that("the copy's tree hash is worked out from its bytes", {
 test_that("the copy matches the clone of sim.data, when there is one", {
   skip_if_not(dir.exists(deps_clone), "no clone of sim.data at .deps/sim.data")
   expect_length(compare_raw_copy_to_clone(raw_copy_dir, deps_clone), 0)
-  copy <- copy_dir(raw_copy_dir, tempfile("raw-copy-"))
+  copy <- copy_dir(raw_copy_dir, local_temp("raw-copy-"))
   cat("# planted\n", file = file.path(copy, "leaf", "raw_ae.yaml"), append = TRUE)
   expect_match(compare_raw_copy_to_clone(copy, deps_clone), "raw_ae.yaml` differs from the clone", fixed = TRUE)
 })

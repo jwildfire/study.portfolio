@@ -30,8 +30,32 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
   with no reason is not dropped; enrollyn likewise. No table changes at demo-301's snapshots.
 - The kri0001.yaml copy's header and NOTICE now name every change from the upstream file,
   including the ENRLFL column in its spec and the dropped blank line at its end; SOURCE.json
-  has the copy's new sha256. Both NOTICE files say plainly what was not checked against the
-  source repository.
+  has the copy's new sha256. Both NOTICE files give what was found when the copy was compared
+  against the source repository on 23 December 2026: the test copy's sha256 equals the upstream
+  file at the commit tag v1.7.0 points at, DESCRIPTION gives Version 1.7.0 and License "Apache
+  License (>= 2)" with Gilead Sciences as copyright holder, LICENSE.md is the Apache License 2.0,
+  and there is no upstream NOTICE file at that commit.
+- The kri0001.yaml copy's Enrolled_ADSL step uses this project's `RunSQL()` in place of
+  `workr::RunQuery`, so it too runs with external access switched off. Its five tables are
+  unchanged. The copy's header, NOTICE and SOURCE.json say so.
+- `build_portfolio()` is stricter about the run it publishes. Before `build/<id>` is touched, it
+  stops when run.json lists no tables; when a snapshot is not a `YYYY-MM-DD` date, a folder is
+  not a layer folder, or a table or file name is not a plain name (letters, digits, underscore,
+  dot and dash, not starting with a dot, no `..`); when a table id is listed twice in one
+  snapshot; and when a file in the run's snapshots folder is not listed in run.json.
+- `build_portfolio()` writes the new build into a temporary folder beside `build/<id>`, checks
+  every copy, and moves it into place only when all of it has succeeded, so a build that fails
+  part way leaves the earlier build as it was.
+- `build_portfolio()` stops when portfolio.yaml has an empty `id` or `title`, rather than leaving
+  the key out of portfolio.json. Built outside a git repository, `built_from` holds only its
+  `note`, with no empty `commit` or `dirty`.
+- study.yaml's `phase` stays optional, but may not be empty.
+- The SDTM README says that at demo-301's two published snapshots the old adverse event ordering
+  moves no event and the old disposition ordering moves one row, and that the 50-snapshot figures
+  come from the run made when the ordering was changed.
+- A test of `RunSQL()` reads the external access setting inside the query, so it fails if the
+  setting is no longer switched off. Tests remove the files they write under R's temporary
+  folder when they end.
 - README notes: where SDTM values differ from the standard terms (RACE `BLACK`, COUNTRY as a
   name, AETOXGR as a number, `NOT ASSIGNED` for a participant dosed before randomization); that
   `Raw_SUBJ` does hold an end of treatment date for early discontinuations; that decimals in the
@@ -40,7 +64,7 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2333 passing, 0 failing,
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2396 passing, 0 failing,
   0 skipped.
 - At both demo-301 snapshots, gsm's own route (Raw_AE and Raw_SUBJ through gsm.mapping 1.1.6's AE
   and SUBJ mappings, then the unmodified kri0001.yaml, then gsm.core) and the ADaM route give
@@ -54,6 +78,10 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
   moved, since the overall rate changed), and the ARD check fails too.
 - The test copy of `kri0001.yaml` has the sha256 recorded for gsm.kri 1.7.0, and the modified
   copy has the sha256 in its SOURCE.json.
+- With Enrolled_ADSL on `RunSQL()`, a fresh run and build give the same 74 table checksums as
+  before, and the match test still reports 150 sites and 0 mismatches at both snapshots.
+- Each new build check has a test that breaks a copy of a run and shows the earlier build left
+  byte for byte, including a build that fails while copying.
 - Every column of ARD_AE_COUNTS is counted again in the tests from ADaM_ADAE and ADaM_ADSL, site
   by site, at both snapshots, and equals the table exactly.
 - ADAE's ASTDY and AENDY are worked out again from the written file, with no day 0.

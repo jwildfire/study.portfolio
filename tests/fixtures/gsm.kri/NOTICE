@@ -5,10 +5,16 @@ gives its license as "Apache License (>= 2)"; this copy is used under the Apache
 Version 2.0 (see LICENSE.md in the source repository, or the Apache License 2.0 text that
 ships with R, in its share/licenses folder).
 
-gsm.kri's NOTICE: not checked. Whether gsm.kri v1.7.0 ships a NOTICE file was not checked
-against the source repository, and neither were the copyright line above or the bytes of the
-copy in tests/fixtures/gsm.kri/kri0001.yaml. That copy's sha256 (a25e831f...) equals the one of
-an earlier local copy taken at the same commit, which is all that has been compared.
+Compared against the source repository on 23 December 2026, at commit
+470b1d8e79ffc9860f3d061204c7f05da7695c4e, which tag v1.7.0 points at:
+- the sha256 of tests/fixtures/gsm.kri/kri0001.yaml,
+  a25e831f1c81283e8c0d54922dcdb2beb4a019e1bdb469dbc730f71368a1a33d, equals that of
+  inst/workflow/2_metrics/kri0001.yaml at that commit;
+- DESCRIPTION there gives Version 1.7.0, License "Apache License (>= 2)", and Gilead Sciences
+  as copyright holder;
+- LICENSE.md there is the Apache License 2.0;
+- there is no NOTICE, NOTICE.md or inst/NOTICE at that commit, so there is no upstream notice
+  to carry over.
 
 The tests run it, as it is, on gsm.mapping's AE and SUBJ mappings of the raw tables, and
 compare its results with the ADaM route in studies/demo-301/workflows/4_reporting/4_2_metrics/.

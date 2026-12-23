@@ -7,9 +7,9 @@ test_that("two runs give identical SDTM and ADaM tables, byte for byte", {
   skip_without_sim_data()
   root <- tiny_root(layers = "demo-301")
   t0 <- Sys.time()
-  a <- run_study("tiny-1", out = tempfile("runs-a-"), root = root, quiet = TRUE)
+  a <- run_study("tiny-1", out = local_temp("runs-a-"), root = root, quiet = TRUE)
   message(sprintf("tiny-1 run with demo-301's layers: %.1f s", as.numeric(Sys.time() - t0, units = "secs")))
-  b <- run_study("tiny-1", out = tempfile("runs-b-"), root = root, quiet = TRUE)
+  b <- run_study("tiny-1", out = local_temp("runs-b-"), root = root, quiet = TRUE)
   fa <- sort(list.files(a$path, recursive = TRUE))
   expect_equal(fa, sort(list.files(b$path, recursive = TRUE)))
   derived <- fa[grepl("/(2_standard|3_adam)/", fa)]
@@ -24,7 +24,7 @@ test_that("two runs give identical SDTM and ADaM tables, byte for byte", {
 test_that("with codes released, SDTM and ADaM show the real arms", {
   skip_without_sim_data()
   root <- tiny_root(layers = "demo-301")
-  r <- run_study("tiny-1", out = tempfile("runs-"), root = root, treatment_codes = "released", quiet = TRUE)
+  r <- run_study("tiny-1", out = local_temp("runs-"), root = root, treatment_codes = "released", quiet = TRUE)
   adsl <- read_written(r$path, "2024-06-30", "3_adam", "ADaM_ADSL")
   arms <- unique(adsl$ARM[!is.na(adsl$ARM)])
   expect_gt(length(arms), 0)
@@ -53,7 +53,7 @@ test_that("with codes released, SDTM and ADaM show the real arms", {
 })
 
 test_that("in a copy of demo-301's layers, a repeated result name stops the run and names both files", {
-  dir <- tempfile("demo-layers-")
+  dir <- local_temp("demo-layers-")
   for (l in c("2_standard", "3_adam")) copy_dir(file.path(demo_layers, l), file.path(dir, l))
   file.copy(file.path(dir, "2_standard", "2_1_sdtm", "DM.yaml"), file.path(dir, "3_adam", "DM_copy.yaml"))
   err <- expect_error(layer_plan(dir), "cannot run")
@@ -67,7 +67,7 @@ test_that("run_study stops, writing nothing, when a real study layout repeats a 
   root <- tiny_root(layers = "demo-301")
   wf <- file.path(root, "studies", "tiny-1", "workflows")
   file.copy(file.path(wf, "3_adam", "ADSL.yaml"), file.path(wf, "2_standard", "2_1_sdtm", "ADSL_early.yaml"))
-  out <- tempfile("runs-")
+  out <- local_temp("runs-")
   err <- expect_error(run_study("tiny-1", out = out, root = root, quiet = TRUE), "used twice")
   expect_match(conditionMessage(err), "2_standard/2_1_sdtm/ADSL_early.yaml", fixed = TRUE)
   expect_match(conditionMessage(err), "3_adam/ADSL.yaml", fixed = TRUE)
@@ -83,7 +83,7 @@ test_that("RunSQL joins the tables a query names and refuses a query that names 
 })
 
 test_that("RunSQL cannot read a file, write one or turn external access back on", {
-  f <- tempfile(fileext = ".csv")
+  f <- local_temp(fileext = ".csv")
   writeLines(c("k,z", "1,secret"), f)
   ld <- list(A = data.frame(k = 1:2))
   # The registered table works ...
@@ -91,8 +91,11 @@ test_that("RunSQL cannot read a file, write one or turn external access back on"
   # ... but a file named in the query does not.
   expect_error(RunSQL(ld, sprintf("SELECT * FROM A JOIN read_csv('%s') r USING (k)", f)),
                "disabled by configuration")
-  out <- tempfile(fileext = ".csv")
+  out <- local_temp(fileext = ".csv")
   expect_error(RunSQL(ld, sprintf("COPY (SELECT * FROM A) TO '%s'", out)))
   expect_false(file.exists(out))
-  expect_error(RunSQL(ld, "SET enable_external_access = true; SELECT * FROM A"))
+  # External access is off inside the query itself; this fails if RunSQL
+  # stops turning it off.
+  setting <- RunSQL(ld, "SELECT current_setting('enable_external_access') AS v FROM A LIMIT 1")$v
+  expect_identical(setting, FALSE)
 })

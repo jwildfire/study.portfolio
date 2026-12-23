@@ -25,7 +25,7 @@ test_that("demo-301's run shows Blinded in place of every arm", {
 test_that("building sim-study publishes demo-301's run", {
   skip_without_sim_data()
   r <- demo_run()
-  out <- tempfile("build-")
+  out <- local_temp("build-")
   suppressMessages(build_portfolio("sim-study", out = out, runs = r$out))
   sdir <- file.path(out, "sim-study", "studies", "demo-301")
   idx <- jsonlite::read_json(file.path(sdir, "index.json"))
@@ -55,6 +55,12 @@ test_that("building sim-study publishes demo-301's run", {
     }
   }
   expect_equal(n, 50 + 2 * 12)
+  # Table ids are unique across each whole snapshot, all folders together.
+  for (s in idx$snapshots) {
+    ids <- unlist(lapply(s$folders, function(fo) vapply(fo$tables, `[[`, "", "id")))
+    expect_false(anyDuplicated(ids) > 0, info = s$date)
+    expect_gt(length(ids), 30)
+  }
   # The rows match the lock's.
   lock <- jsonlite::read_json(file.path(repo_root, "studies", "demo-301", "lock.json"))
   rows <- stats::setNames(vapply(lock$tables, `[[`, 0, "rows"),
@@ -66,8 +72,8 @@ test_that("building sim-study publishes demo-301's run", {
 })
 
 test_that("a portfolio built with no run says so", {
-  out <- tempfile("build-")
-  suppressMessages(build_portfolio("sim-study", out = out, runs = tempfile("no-runs-")))
+  out <- local_temp("build-")
+  suppressMessages(build_portfolio("sim-study", out = out, runs = local_temp("no-runs-")))
   pj <- jsonlite::read_json(file.path(out, "sim-study", "portfolio.json"))
   expect_false(pj$studies[[1]]$run$published)
   expect_length(pj$studies[[1]]$run$snapshots, 0)

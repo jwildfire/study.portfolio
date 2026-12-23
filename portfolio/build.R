@@ -24,7 +24,13 @@
 #
 # The build stops, writing nothing, if the portfolio file is wrong, a listed
 # study is missing, a study fails the check, or a run's table is missing, has
-# no sha256 in run.json or does not match it. A portfolio only picks and
+# no sha256 in run.json or does not match it. It also stops when run.json
+# lists no tables, names a snapshot, folder, table or file that is not a
+# plain name, lists a table id twice in one snapshot, or does not list a file
+# that is in the run's snapshots folder. The new build is written into a
+# temporary folder beside build/<id> and moved into place only when every
+# copy and check has passed, so a failed build leaves the earlier one as it
+# was. A portfolio only picks and
 # orders studies; every study fact comes from the study's own study.yaml.
 #
 # Run it from the repository's top folder. Needs yaml, jsonlite and digest,
@@ -140,19 +146,52 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "r
   )
   index <- index[!vapply(index, is.null, logical(1))]
 
+  # Everything is written into a temporary folder beside build/<id>. The
+  # earlier build is replaced only after every copy and check has passed.
   dest <- file.path(out, id)
-  if (dir.exists(dest)) unlink(dest, recursive = TRUE)
-  dir.create(file.path(dest, "studies"), recursive = TRUE)
+  dir.create(out, recursive = TRUE, showWarnings = FALSE)
+  tmp <- tempfile(paste0(".", id, "-new-"), tmpdir = out)
+  old <- tempfile(paste0(".", id, "-old-"), tmpdir = out)
+  on.exit(unlink(c(tmp, old), recursive = TRUE), add = TRUE)
+  if (!dir.create(file.path(tmp, "studies"), recursive = TRUE)) {
+    stop(sprintf("The build could not make a folder in %s; the earlier build is unchanged.", out), call. = FALSE)
+  }
   for (sid in ids) {
-    file.copy(file.path(root, "studies", sid), file.path(dest, "studies"), recursive = TRUE)
+    copy_study(file.path(root, "studies", sid), file.path(tmp, "studies"))
     if (!is.null(published[[sid]])) {
-      publish_run(published[[sid]], studies[[sid]], file.path(dest, "studies", sid))
+      publish_run(published[[sid]], studies[[sid]], file.path(tmp, "studies", sid))
     }
   }
+  jsonlite::write_json(index, file.path(tmp, "portfolio.json"), auto_unbox = TRUE, pretty = TRUE)
+  if (dir.exists(dest) && !file.rename(dest, old)) {
+    stop(sprintf("The build could not move the earlier %s aside; it is unchanged.", dest), call. = FALSE)
+  }
+  if (!file.rename(tmp, dest)) {
+    if (dir.exists(old)) file.rename(old, dest)
+    stop(sprintf("The build could not move the new build into %s; the earlier build is unchanged.", dest), call. = FALSE)
+  }
   json <- file.path(dest, "portfolio.json")
-  jsonlite::write_json(index, json, auto_unbox = TRUE, pretty = TRUE)
   message(sprintf("Built %s: %d %s.", json, length(ids), if (length(ids) == 1) "study" else "studies"))
   invisible(json)
+}
+
+# Copies a study's folder and checks that every file arrived.
+copy_study <- function(from, to) {
+  if (!isTRUE(file.copy(from, to, recursive = TRUE))) {
+    stop(sprintf("The build could not copy %s; the earlier build is unchanged.", from), call. = FALSE)
+  }
+  want <- list.files(from, recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  got <- list.files(file.path(to, basename(from)), recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  if (!setequal(want, got)) {
+    stop(sprintf("The build did not copy every file of %s; the earlier build is unchanged.", from), call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
+# A name used in a file path: letters, digits, underscore, dot and dash, not
+# starting with a dot, so it cannot be `..`, hidden, or reach another folder.
+is_plain_name <- function(x) {
+  is.character(x) && length(x) == 1 && !is.na(x) && grepl("^[A-Za-z0-9_-][A-Za-z0-9_.-]*$", x) && !grepl("..", x, fixed = TRUE)
 }
 
 # Reads and checks runs/<study>/ before anything is written.
@@ -175,9 +214,39 @@ read_published_run <- function(run_dir, doc, study_dir) {
   if (file.exists(committed) && !identical(read_bytes(committed), read_bytes(file.path(run_dir, "lock.json")))) {
     stop(sprintf("runs/%s/lock.json differs from studies/%s/lock.json: the run is not the study's pinned run.", sid, sid), call. = FALSE)
   }
+  if (!length(run$tables)) {
+    stop(sprintf("runs/%s/run.json lists no tables. Run the study again.", sid), call. = FALSE)
+  }
+  # Every name used in a file path is checked before any path is built.
+  for (t in run$tables) {
+    shown <- function(x) if (is.character(x) && length(x) == 1) x else "(not text)"
+    if (!(is.character(t$snapshot) && length(t$snapshot) == 1 && is_date(t$snapshot))) {
+      stop(sprintf("runs/%s/run.json has a snapshot that is not a YYYY-MM-DD date: `%s`.", sid, shown(t$snapshot)), call. = FALSE)
+    }
+    if (!(is.character(t$folder) && length(t$folder) == 1 && t$folder %in% LAYER_FOLDERS$path)) {
+      stop(sprintf("runs/%s/run.json has a folder that is not a layer folder: `%s`.", sid, shown(t$folder)), call. = FALSE)
+    }
+    for (k in c("table", "file")) {
+      if (!is_plain_name(t[[k]])) {
+        stop(sprintf("runs/%s/run.json has a %s name that is not a plain name: `%s`. Use letters, digits, underscore, dot and dash.",
+                     sid, k, shown(t[[k]])), call. = FALSE)
+      }
+    }
+  }
+  keys <- paste(vapply(run$tables, `[[`, character(1), "snapshot"), vapply(run$tables, `[[`, character(1), "table"))
+  for (k in unique(keys[duplicated(keys)])) {
+    stop(sprintf("runs/%s/run.json lists table `%s` twice at snapshot %s; a table id must be unique within a snapshot.",
+                 sid, sub("^\\S+ ", "", k), sub(" .*$", "", k)), call. = FALSE)
+  }
   # Every table is checked against run.json here, before build/<id> is
-  # touched, so a changed or unlisted file stops the build with the last
-  # build still in place.
+  # touched, and every file in the run's snapshots folder must be listed, so
+  # a changed or unlisted file stops the build with the last build still in
+  # place.
+  listed <- vapply(run$tables, function(t) file.path(t$snapshot, t$folder, t$file), character(1))
+  on_disk <- list.files(file.path(run_dir, "snapshots"), recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  for (u in setdiff(on_disk, listed)) {
+    stop(sprintf("runs/%s/snapshots/%s is not listed in run.json. Run the study again.", sid, u), call. = FALSE)
+  }
   for (t in run$tables) {
     rel <- file.path("snapshots", t$snapshot, t$folder, t$file)
     f <- file.path(run_dir, rel)
@@ -208,7 +277,9 @@ publish_run <- function(pub, doc, dest) {
       for (t in tabs) {
         to <- file.path(dest, "snapshots", d, lf$path, paste0(t$table, ".csv"))
         dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
-        file.copy(file.path(pub$dir, "snapshots", d, t$folder, t$file), to)
+        if (!isTRUE(file.copy(file.path(pub$dir, "snapshots", d, t$folder, t$file), to))) {
+          stop(sprintf("The build could not copy %s at %s; the earlier build is unchanged.", t$table, d), call. = FALSE)
+        }
         sha <- sha256_file(to)
         # Checked once more after the copy; read_published_run() has already
         # checked the file in the run.
@@ -251,8 +322,10 @@ portfolio_problems <- function(pf, id) {
   if (!is_object(pf)) return("The file must be a set of named parts (a YAML mapping).")
   out <- character()
   known <- c("format", "id", "title", "description", "studies")
-  for (k in setdiff(c("format", "id", "title", "studies"), names(pf))) {
-    out <- c(out, sprintf("The file has no `%s`, which every portfolio needs.", k))
+  for (k in c("format", "id", "title", "studies")) {
+    if (is.null(pf[[k]])) {
+      out <- c(out, sprintf("The file has no `%s`, which every portfolio needs.", k))
+    }
   }
   for (k in setdiff(names(pf), known)) {
     out <- c(out, sprintf("The file has a part this build does not know: `%s`. A portfolio only lists studies.", k))
@@ -263,8 +336,8 @@ portfolio_problems <- function(pf, id) {
   if (!is.null(pf$id) && !identical(pf$id, id)) {
     out <- c(out, sprintf("The `id` is %s, but the file is named `%s.yaml`. They must match.", show_value(pf$id), id))
   }
-  if (!is.null(pf$title) && !is_kind(pf$title, "string")) {
-    out <- c(out, "`title` must be text.")
+  if (!is.null(pf$title) && !(is_kind(pf$title, "string") && nzchar(trimws(pf$title)))) {
+    out <- c(out, "`title` must be text, and not empty.")
   }
   if (!is.null(pf$studies)) {
     ok <- is_seq(pf$studies) && length(pf$studies) > 0 &&
@@ -296,7 +369,7 @@ git_state <- function(root) {
   }
   commit <- run("rev-parse", "HEAD")
   if (is.null(commit) || !length(commit)) {
-    return(list(commit = NULL, dirty = NULL, note = "Not built from a git repository."))
+    return(list(note = "Not built from a git repository."))
   }
   status <- run("status", "--porcelain", "--untracked-files=normal")
   list(commit = commit[[1]], dirty = length(status) > 0)

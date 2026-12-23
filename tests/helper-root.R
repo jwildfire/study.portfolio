@@ -3,8 +3,18 @@
 repo_root <- normalizePath(file.path(testthat::test_path(), ".."))
 source(file.path(repo_root, "portfolio", "build.R"), chdir = FALSE)
 
+# A path under R's temporary folder that is removed, with all it holds, when
+# the test (or the function) that asked for it ends.
+local_temp <- function(pattern = "file", fileext = "", env = parent.frame()) {
+  path <- tempfile(pattern, fileext = fileext)
+  withr::defer(unlink(path, recursive = TRUE), envir = env)
+  path
+}
+
 # A study, read as the check reads it, written back to a temporary file.
-write_study <- function(doc, dir = tempfile("study-")) {
+write_study <- function(doc, dir = NULL) {
+  caller <- parent.frame()
+  if (is.null(dir)) dir <- local_temp("study-", env = caller)
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
   path <- file.path(dir, "study.yaml")
   strip <- function(x) {

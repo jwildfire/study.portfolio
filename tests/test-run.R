@@ -4,7 +4,8 @@ tiny <- local({
   cache <- new.env()
   function(name, codes = NULL, layers = FALSE) {
     if (is.null(cache[[name]])) {
-      root <- tiny_root(layers = layers)
+      # Shared by the tests in this file, so removed when the test run ends.
+      root <- tiny_root(layers = layers, env = testthat::teardown_env())
       out <- file.path(root, "runs")
       t0 <- Sys.time()
       r <- run_study("tiny-1", out = out, treatment_codes = codes, root = root, quiet = TRUE)
@@ -156,7 +157,7 @@ test_that("a study's later layers run inside run_study and are written", {
 test_that("the build publishes a run with an index.json that matches the files", {
   skip_without_sim_data()
   r <- tiny("layers", layers = TRUE)
-  out <- tempfile("build-")
+  out <- local_temp("build-")
   suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = r$out))
   sdir <- file.path(out, "tiny", "studies", "tiny-1")
   idx_txt <- file_text(file.path(sdir, "index.json"))
@@ -216,8 +217,8 @@ test_that("the folder list is written once, with the agreed ids and labels", {
 })
 
 test_that("source_id is written only when it differs from the table id", {
-  dest <- tempfile("pub-")
-  run_dir <- tempfile("run-")
+  dest <- local_temp("pub-")
+  run_dir <- local_temp("run-")
   dir.create(file.path(run_dir, "snapshots", "2024-01-01", "3_adam"), recursive = TRUE)
   writeLines("a", file.path(run_dir, "snapshots", "2024-01-01", "3_adam", "ADSL.csv"))
   writeLines("a", file.path(run_dir, "snapshots", "2024-01-01", "3_adam", "ADAE.csv"))
@@ -238,8 +239,8 @@ test_that("source_id is written only when it differs from the table id", {
 })
 
 # A copy of a run, to change without touching the cached one.
-copy_run <- function(r) {
-  runs <- tempfile("runs-")
+copy_run <- function(r, env = parent.frame()) {
+  runs <- local_temp("runs-", env = env)
   dir.create(runs)
   file.copy(r$path, runs, recursive = TRUE)
   file.path(runs, basename(r$path))
@@ -247,9 +248,9 @@ copy_run <- function(r) {
 
 # Builds once, then breaks the run with `breaks` and builds again into the same
 # folder. Returns the error, and checks the first build was left untouched.
-build_after_break <- function(r, breaks) {
-  run_dir <- copy_run(r)
-  out <- tempfile("build-")
+build_after_break <- function(r, breaks, env = parent.frame()) {
+  run_dir <- copy_run(r, env)
+  out <- local_temp("build-", env = env)
   suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
   before <- files_under(file.path(out, "tiny"))
   sums <- vapply(before, sha256_file, character(1))
@@ -290,10 +291,121 @@ test_that("the build stops when run.json has no sha256 for a table", {
                fixed = TRUE)
 })
 
+# Rewrites run.json in a run copy with `change`, a function of the run.
+change_run <- function(run_dir, change) {
+  rj <- file.path(run_dir, "run.json")
+  run <- change(jsonlite::read_json(rj))
+  jsonlite::write_json(run, rj, auto_unbox = TRUE, pretty = TRUE)
+}
+
+test_that("the build stops when run.json lists no tables", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) { run$tables <- list(); run })
+    unlink(file.path(run_dir, "snapshots"), recursive = TRUE)
+  })
+  expect_match(conditionMessage(err), "runs/tiny-1/run.json lists no tables", fixed = TRUE)
+})
+
+test_that("the build stops on a run.json name that would reach outside its folder", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  pick <- function(run) which(vapply(run$tables, function(t) t$table == "SDTM_DM" && t$snapshot == "2024-03-31", logical(1)))
+  # A table name with ../ in it, which the copy would follow out of the folder.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) { i <- pick(run); run$tables[[i]]$table <- "../../SDTM_DM"; run })
+  })
+  expect_match(conditionMessage(err), "has a table name that is not a plain name: `../../SDTM_DM`", fixed = TRUE)
+  # An absolute path as the file name.
+  err <- build_after_break(r, function(run_dir) {
+    f <- file.path(run_dir, "snapshots", "2024-03-31", "2_standard", "2_1_sdtm", "SDTM_DM.csv")
+    change_run(run_dir, function(run) { i <- pick(run); run$tables[[i]]$file <- normalizePath(f); run })
+  })
+  expect_match(conditionMessage(err), "has a file name that is not a plain name: `/", fixed = TRUE)
+  # A snapshot that is not a date, and a folder that is not a layer folder.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) { i <- pick(run); run$tables[[i]]$snapshot <- "../2024-03-31"; run })
+  })
+  expect_match(conditionMessage(err), "has a snapshot that is not a YYYY-MM-DD date: `../2024-03-31`", fixed = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) { i <- pick(run); run$tables[[i]]$folder <- "2_standard/../.."; run })
+  })
+  expect_match(conditionMessage(err), "has a folder that is not a layer folder: `2_standard/../..`", fixed = TRUE)
+  expect_true(is_plain_name("Raw_AE.csv"))
+  for (bad in c("..", ".hidden", "a/b", "a\\b", "a..b", "", "/abs")) expect_false(is_plain_name(bad), info = bad)
+})
+
+test_that("the build stops on a file in the run that run.json does not list", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    writeLines("x", file.path(run_dir, "snapshots", "2024-06-30", "3_adam", "Extra.csv"))
+  })
+  expect_match(conditionMessage(err), "runs/tiny-1/snapshots/2024-06-30/3_adam/Extra.csv is not listed in run.json",
+               fixed = TRUE)
+})
+
+test_that("the build stops when a table id is listed twice in one snapshot", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      i <- which(vapply(run$tables, function(t) t$table == "ADaM_ADSL" && t$snapshot == "2024-06-30", logical(1)))
+      dup <- run$tables[[i]]
+      dup$folder <- "4_reporting/4_1_ard"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+    to <- file.path(run_dir, "snapshots", "2024-06-30", "4_reporting", "4_1_ard")
+    dir.create(to, recursive = TRUE)
+    file.copy(file.path(run_dir, "snapshots", "2024-06-30", "3_adam", "ADaM_ADSL.csv"), to)
+  })
+  expect_match(conditionMessage(err), "lists table `ADaM_ADSL` twice at snapshot 2024-06-30", fixed = TRUE)
+})
+
+test_that("a build that fails while copying leaves the earlier build byte for byte", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  run_dir <- copy_run(r)
+  out <- local_temp("build-")
+  suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  before <- files_under(file.path(out, "tiny"))
+  sums <- vapply(before, sha256_file, character(1))
+  same_as_before <- function() {
+    expect_equal(files_under(out)[!grepl("/[.]tiny-", files_under(out))], before)
+    expect_equal(vapply(before, sha256_file, character(1)), sums)
+    # No temporary folder is left behind.
+    expect_equal(list.files(out, all.files = TRUE, no.. = TRUE), "tiny")
+  }
+  # A failure part way through publishing the run.
+  real <- publish_run
+  withr::defer(assign("publish_run", real, envir = globalenv()))
+  assign("publish_run", function(pub, doc, dest) {
+    real(pub, doc, dest)
+    stop("copy failed part way")
+  }, envir = globalenv())
+  expect_error(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)), "copy failed part way")
+  assign("publish_run", real, envir = globalenv())
+  same_as_before()
+  # A study file that cannot be read, so the copy of the study folder fails.
+  f <- file.path(r$root, "studies", "tiny-1", "unreadable.txt")
+  writeLines("x", f)
+  withr::defer(unlink(f))
+  Sys.chmod(f, "0000")
+  expect_error(suppressWarnings(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir))),
+               "the earlier build is unchanged")
+  same_as_before()
+  unlink(f)
+  # And a good build afterwards still replaces it.
+  suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  expect_equal(list.files(out, all.files = TRUE, no.. = TRUE), "tiny")
+})
+
 test_that("the build refuses a run made with other treatment codes", {
   skip_without_sim_data()
   rel <- tiny("released", codes = "released")
-  expect_error(build_portfolio("tiny", out = tempfile("build-"), root = rel$root, runs = rel$out),
+  expect_error(build_portfolio("tiny", out = local_temp("build-"), root = rel$root, runs = rel$out),
                "made with treatment codes released, but study.yaml says held")
 })
 

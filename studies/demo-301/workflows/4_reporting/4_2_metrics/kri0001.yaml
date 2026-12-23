@@ -5,7 +5,8 @@
 #      and in its columns, SUBJID, SITEID and STUDYDUR in place of subjid, invid
 #      and timeonstudy;
 #   2. a new step, Enrolled_ADSL, keeps the enrolled participants of ADaM_ADSL,
-#      as gsm.mapping's SUBJ mapping keeps those of Raw_SUBJ;
+#      as gsm.mapping's SUBJ mapping keeps those of Raw_SUBJ, with this
+#      project's RunSQL step;
 #   3. Input_Rate reads Enrolled_ADSL and ADaM_ADAE, with SUBJID, SITEID and
 #      STUDYDUR in place of subjid, invid and timeonstudy;
 #   4. Analyze_NormalApprox is called as gsm.core::Analyze_NormalApprox, so it
@@ -60,10 +61,10 @@ steps:
       strThreshold: Flag
       bSort: false
   - output: Enrolled_ADSL
-    name: workr::RunQuery
+    name: RunSQL
     params:
-      df: ADaM_ADSL
-      strQuery: "SELECT * FROM df WHERE ENRLFL == 'Y'"
+      lData: lData
+      strQuery: "SELECT * FROM ADaM_ADSL WHERE ENRLFL = 'Y'"
   - output: Analysis_Input
     name: gsm.core::Input_Rate
     params:

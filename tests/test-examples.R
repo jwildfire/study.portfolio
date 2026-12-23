@@ -59,7 +59,7 @@ test_that("check_study stops with every problem, as its own sentence", {
 
 test_that("files the check cannot read are refused in plain words", {
   expect_match(check_study(file.path(tempdir(), "nope.yaml"), error = FALSE), "There is no file at")
-  bad <- tempfile(fileext = ".yaml")
+  bad <- local_temp(fileext = ".yaml")
   writeLines(c("id: a", "id: b"), bad)
   expect_match(check_study(bad, error = FALSE), "^The file is not valid YAML")
   writeLines("- just a list", bad)

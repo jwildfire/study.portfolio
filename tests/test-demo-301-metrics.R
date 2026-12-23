@@ -184,7 +184,7 @@ test_that("a route that drops the sites with no adverse event is reported as a m
   tb <- r$tables[[d]]
   # A copy of demo-301's layers in which both the ARD and the metric start from
   # the adverse events rather than from the enrolled participants.
-  dir <- tempfile("dropped-sites-")
+  dir <- local_temp("dropped-sites-")
   demo_wf <- file.path(repo_root, "studies", "demo-301", "workflows")
   for (l in c("2_standard", "3_adam", "4_reporting")) copy_dir(file.path(demo_wf, l), file.path(dir, l))
   edit <- function(f, from, to) {
@@ -194,9 +194,8 @@ test_that("a route that drops the sites with no adverse event is reported as a m
   }
   edit(file.path(dir, "4_reporting", "4_1_ard", "AE_COUNTS.yaml"), "LEFT JOIN ae", "JOIN ae")
   edit(file.path(dir, "4_reporting", "4_2_metrics", "kri0001.yaml"),
-       "    name: workr::RunQuery\n    params:\n      df: ADaM_ADSL\n      strQuery: \"SELECT * FROM df WHERE ENRLFL == 'Y'\"",
-       paste0("    name: RunSQL\n    params:\n      lData: lData\n      strQuery: \"SELECT * FROM ADaM_ADSL WHERE ENRLFL = 'Y'",
-              " AND SITEID IN (SELECT SITEID FROM ADaM_ADAE)\""))
+       "      strQuery: \"SELECT * FROM ADaM_ADSL WHERE ENRLFL = 'Y'\"",
+       "      strQuery: \"SELECT * FROM ADaM_ADSL WHERE ENRLFL = 'Y' AND SITEID IN (SELECT SITEID FROM ADaM_ADAE)\"")
   broken <- run_layers(dir, raw_of(tb), quiet = TRUE)
   b_sum <- broken[["4_reporting/4_2_metrics"]]$Analysis_kri0001_Summary
   b_ard <- broken[["4_reporting/4_1_ard"]]$ARD_AE_COUNTS

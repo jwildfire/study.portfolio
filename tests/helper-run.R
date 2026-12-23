@@ -26,8 +26,8 @@ copy_dir <- function(from, to) {
 # sim.data's workflows, and a portfolio listing it. With `layers = TRUE`, the
 # workr fixture's layer folders are added beside 1_raw; with
 # `layers = "demo-301"`, demo-301's own layer folders (SDTM and ADaM).
-tiny_root <- function(layers = FALSE) {
-  root <- tempfile("tiny-root-")
+tiny_root <- function(layers = FALSE, env = parent.frame()) {
+  root <- local_temp("tiny-root-", env = env)
   study <- file.path(root, "studies", "tiny-1")
   dir.create(study, recursive = TRUE)
   file.copy(file.path(repo_root, "tests", "fixtures", "studies", "tiny-1", "study.yaml"), study)
@@ -61,7 +61,8 @@ demo_run <- local({
   cache <- NULL
   function() {
     if (is.null(cache)) {
-      out <- tempfile("runs-")
+      # Shared by every test file, so removed when the whole test run ends.
+      out <- local_temp("runs-", env = testthat::teardown_env())
       t0 <- Sys.time()
       r <- run_study("demo-301", out = out, quiet = TRUE)
       r$seconds <- as.numeric(Sys.time() - t0, units = "secs")

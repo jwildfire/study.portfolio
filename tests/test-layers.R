@@ -23,14 +23,14 @@ test_that("nested and flat layer folders run with workr, each seeing the results
 })
 
 test_that("a study with no later layers runs none", {
-  expect_length(run_layers(tempfile("none-"), fake_raw()), 0)
-  only_raw <- tempfile("only-raw-")
+  expect_length(run_layers(local_temp("none-"), fake_raw()), 0)
+  only_raw <- local_temp("only-raw-")
   dir.create(file.path(only_raw, "1_raw"), recursive = TRUE)
   expect_length(run_layers(only_raw, fake_raw()), 0)
 })
 
 test_that("a repeated result name stops the run before anything runs", {
-  dir <- copy_dir(layers_fixture, tempfile("layers-"))
+  dir <- copy_dir(layers_fixture, local_temp("layers-"))
   # A second workflow in 3_adam whose Type and ID make SDTM_DM again.
   writeLines(c("meta:", "  Type: SDTM", "  ID: DM", "steps:",
                "  - name: workr::RunQuery", "    output: SDTM_DM",
@@ -43,21 +43,21 @@ test_that("a repeated result name stops the run before anything runs", {
 })
 
 test_that("a result named like a raw table, or an unknown folder, stops the run", {
-  dir <- copy_dir(layers_fixture, tempfile("layers-"))
+  dir <- copy_dir(layers_fixture, local_temp("layers-"))
   writeLines(c("meta:", "  Type: Raw", "  ID: SUBJ", "steps:",
                "  - name: workr::RunQuery", "    output: Raw_SUBJ",
                "    params:", "      df: Raw_SUBJ", "      strQuery: \"SELECT subjid FROM df\""),
              file.path(dir, "3_adam", "SUBJ.yaml"))
   expect_error(run_layers(dir, fake_raw()), "`Raw_SUBJ` is used twice: by raw table", fixed = TRUE)
 
-  dir <- copy_dir(layers_fixture, tempfile("layers-"))
+  dir <- copy_dir(layers_fixture, local_temp("layers-"))
   dir.create(file.path(dir, "2_standard", "2_9_other"))
   expect_error(run_layers(dir, fake_raw()), "`2_standard/2_9_other` is not a layer folder", fixed = TRUE)
 })
 
 test_that("workr alone does not catch a repeated name, which is why the run checks", {
   skip_if_not_installed("workr")
-  dir <- copy_dir(file.path(layers_fixture, "2_standard"), tempfile("layers-"))
+  dir <- copy_dir(file.path(layers_fixture, "2_standard"), local_temp("layers-"))
   file.copy(file.path(dir, "2_1_sdtm", "DM.yaml"), file.path(dir, "2_1_sdtm", "DM2.yaml"))
   res <- suppressMessages(workr::RunProject(dir, lData = fake_raw()))
   expect_equal(names(res[["2_1_sdtm"]]), "SDTM_DM")

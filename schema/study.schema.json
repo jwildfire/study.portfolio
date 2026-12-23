@@ -40,7 +40,8 @@
         },
         "phase": {
           "description": "The study phase, written as people read it, for example Phase 2.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "area": {
           "description": "The therapeutic area.",
