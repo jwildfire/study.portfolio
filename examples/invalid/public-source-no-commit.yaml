@@ -1,0 +1,10 @@
+# Fails: a source with no commit.
+id: public-source-no-commit
+format: study.portfolio/study/1
+origin: public
+study:
+  title: Broken on purpose
+source:
+  repository: pharmaverse/pharmaversesdtm
+  license: Apache-2.0
+  starts_at: 2_1_sdtm

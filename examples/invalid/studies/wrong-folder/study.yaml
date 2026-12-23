@@ -1,0 +1,10 @@
+# Fails: the id does not match the folder name studies/wrong-folder.
+id: demo-999
+format: study.portfolio/study/1
+origin: simulated
+seed: 1
+study:
+  title: Broken on purpose
+build:
+  snapshots: [2024-06-30]
+  treatment_codes: held

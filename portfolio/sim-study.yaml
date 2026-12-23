@@ -1,0 +1,10 @@
+# A portfolio picks and orders studies. It holds no study facts: titles,
+# phases and settings live only in each study's study.yaml, and the build
+# pulls them in.
+
+format: study.portfolio/portfolio/1
+id: sim-study
+title: Sim Study
+description: The simulated studies people can play in Sim Study.
+studies:                     # folder names in studies/, in display order
+  - demo-301

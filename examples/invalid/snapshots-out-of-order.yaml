@@ -1,0 +1,10 @@
+# Fails: snapshots out of order.
+id: snapshots-out-of-order
+format: study.portfolio/study/1
+origin: simulated
+seed: 1
+study:
+  title: Broken on purpose
+build:
+  snapshots: [2024-12-31, 2024-06-30]
+  treatment_codes: held

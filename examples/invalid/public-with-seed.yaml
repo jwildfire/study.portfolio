@@ -1,0 +1,12 @@
+# Fails: a public study with a seed.
+id: public-with-seed
+format: study.portfolio/study/1
+origin: public
+study:
+  title: Broken on purpose
+source:
+  repository: pharmaverse/pharmaversesdtm
+  commit: 0123456789abcdef0123456789abcdef01234567
+  license: Apache-2.0
+  starts_at: 2_1_sdtm
+seed: 5

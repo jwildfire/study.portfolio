@@ -1,0 +1,10 @@
+# Fails: a snapshot that is not a real date.
+id: snapshot-not-a-date
+format: study.portfolio/study/1
+origin: simulated
+seed: 1
+study:
+  title: Broken on purpose
+build:
+  snapshots: [2024-02-30]
+  treatment_codes: held

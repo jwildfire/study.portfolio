@@ -1,0 +1,15 @@
+# Fails: a simulated study with a source block.
+id: simulated-with-source
+format: study.portfolio/study/1
+origin: simulated
+seed: 1
+study:
+  title: Broken on purpose
+source:
+  repository: pharmaverse/pharmaversesdtm
+  commit: 0123456789abcdef0123456789abcdef01234567
+  license: Apache-2.0
+  starts_at: 2_1_sdtm
+build:
+  snapshots: [2024-06-30]
+  treatment_codes: held

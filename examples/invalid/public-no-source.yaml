@@ -1,0 +1,6 @@
+# Fails: a public study with no source.
+id: public-no-source
+format: study.portfolio/study/1
+origin: public
+study:
+  title: Broken on purpose

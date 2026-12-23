@@ -1,0 +1,7 @@
+# Fails: a simulated study with no build part.
+id: simulated-no-build
+format: study.portfolio/study/1
+origin: simulated
+seed: 1
+study:
+  title: Broken on purpose
