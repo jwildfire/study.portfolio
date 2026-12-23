@@ -1,0 +1,7 @@
+# Built output and run output are never committed.
+build/
+runs/
+# Local copies of the packages a run needs (see README: Running locally).
+.deps/
+.DS_Store
+.Rhistory
