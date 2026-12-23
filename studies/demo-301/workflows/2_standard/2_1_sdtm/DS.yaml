@@ -17,14 +17,17 @@ steps:
                  'SCREEN FAILURE' AS DSDECOD,
                  'DISPOSITION EVENT' AS DSCAT,
                  'STUDY PARTICIPATION' AS DSSCAT,
-                 e.enroll_dt AS DSSTDTC
+                 e.enroll_dt AS DSSTDTC,
+                 1 AS kind_order,
+                 e.entered_dt AS entry_dt
           FROM Raw_ENROLL e
           WHERE e.enrollyn = 'N'
           UNION ALL
           SELECT r.studyid, r.subjid, r.event_id,
                  'RANDOMIZED', 'RANDOMIZED',
                  'PROTOCOL MILESTONE', NULL,
-                 r.rgmn_dt
+                 r.rgmn_dt,
+                 2, r.entered_dt
           FROM Raw_Randomization r
           UNION ALL
           SELECT t.studyid, t.subjid, t.event_id,
@@ -35,7 +38,8 @@ steps:
                  'DISPOSITION EVENT', 'STUDY TREATMENT',
                  -- SWAP at sim.data 0.4.0: becomes Raw_SDRGCOMP.treatment_end_dt.
                  -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended.
-                 t.phase
+                 t.phase,
+                 3, t.entered_dt
           FROM Raw_SDRGCOMP t
           LEFT JOIN Raw_SUBJ s ON s.subjid = t.subjid
           UNION ALL
@@ -49,7 +53,8 @@ steps:
                  -- SWAP at sim.data 0.4.0: becomes Raw_STUDCOMP.study_end_dt.
                  -- Today: enrollment date plus Raw_SUBJ.timeonstudy, which stops
                  -- at the end of study once a Raw_STUDCOMP row exists.
-                 s.enrolldt + s.timeonstudy
+                 s.enrolldt + s.timeonstudy,
+                 4, c.entered_dt
           FROM Raw_STUDCOMP c
           LEFT JOIN Raw_SUBJ s ON s.subjid = c.subjid
         )
@@ -57,7 +62,16 @@ steps:
           studyid AS STUDYID,
           'DS' AS DOMAIN,
           studyid || '-' || subjid AS USUBJID,
-          CAST(row_number() OVER (PARTITION BY subjid ORDER BY DSSTDTC, DSSPID) AS INTEGER) AS DSSEQ,
+          -- DSSEQ never changes once a row has it. Rows are numbered in the
+          -- order they were entered (entered_dt), then by date, kind of event
+          -- (screen failure, randomization, end of treatment, end of study)
+          -- and record id. A snapshot holds exactly the rows entered on or
+          -- before its date, and a row's entered_dt never changes, so a row
+          -- that arrives later is always numbered after every row already
+          -- there. Numbering by date first is not enough: an end of study row
+          -- can be entered before the randomization row it follows.
+          CAST(row_number() OVER (PARTITION BY subjid
+                                  ORDER BY entry_dt, DSSTDTC, kind_order, DSSPID) AS INTEGER) AS DSSEQ,
           DSSPID,
           DSTERM,
           DSDECOD,

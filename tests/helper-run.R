@@ -74,3 +74,32 @@ demo_run <- local({
 
 # The five tables demo-301's adverse event rate metric writes.
 KRI_TABLES <- paste0("Analysis_kri0001_", c("Input", "Transformed", "Analyzed", "Flagged", "Summary"))
+
+# Sequence numbers that changed from one snapshot to the next: for every
+# record in `before`, keyed by `id`, whose `seq` differs in `after`. A record
+# missing from `after` counts as moved too.
+seq_moved <- function(before, after, id, seq) {
+  m <- match(before[[id]], after[[id]])
+  moved <- is.na(m) | as.character(before[[seq]]) != as.character(after[[seq]][m])
+  before[[id]][moved %in% TRUE]
+}
+
+# The SQL of a workflow's one RunSQL step.
+workflow_sql <- function(path) yaml::read_yaml(path)$steps[[1]]$params$strQuery
+
+# The raw tables a run wrote at one snapshot, read back with dates as dates
+# and numbers as numbers, ready to give to RunSQL.
+read_raw_tables <- function(run_path, snapshot, tables) {
+  out <- lapply(tables, function(t) {
+    df <- utils::read.csv(file.path(run_path, "snapshots", snapshot, "1_raw", paste0(t, ".csv")),
+                          na.strings = "", check.names = FALSE, stringsAsFactors = FALSE)
+    for (n in names(df)) {
+      v <- df[[n]]
+      if (is.character(v) && any(!is.na(v)) && all(grepl("^\\d{4}-\\d{2}-\\d{2}$", v[!is.na(v)]))) {
+        df[[n]] <- as.Date(v)
+      }
+    }
+    df
+  })
+  stats::setNames(out, tables)
+}

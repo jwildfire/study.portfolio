@@ -233,3 +233,45 @@ test_that("with codes held, every arm in SDTM and ADaM reads Blinded", {
     }
   }
 })
+
+test_that("every DS and AE record keeps its sequence number from one snapshot to the next", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (tab in list(c("SDTM_DS", "DSSPID", "DSSEQ"), c("SDTM_AE", "AESPID", "AESEQ"),
+                   c("ADaM_ADAE", "AESPID", "AESEQ"))) {
+    folder <- if (startsWith(tab[[1]], "ADaM")) ADAM else SDTM
+    a <- read_written(r$path, DEMO_DATES[[1]], folder, tab[[1]])
+    b <- read_written(r$path, DEMO_DATES[[2]], folder, tab[[1]])
+    expect_gt(nrow(a), 0)
+    expect_gt(nrow(b), nrow(a))
+    # The raw record id is unique, so it can be the key.
+    expect_false(anyDuplicated(a[[tab[[2]]]]) > 0)
+    expect_identical(seq_moved(a, b, tab[[2]], tab[[3]]), character(), info = tab[[1]])
+    # And each number is used once per participant, at each snapshot.
+    for (x in list(a, b)) {
+      expect_false(anyDuplicated(paste(x$USUBJID, x[[tab[[3]]]])) > 0, info = tab[[1]])
+      expect_true(all(as.integer(x[[tab[[3]]]]) >= 1))
+    }
+  }
+})
+
+test_that("the sequence number check catches numbering by date, which moves a DS row", {
+  skip_without_sim_data()
+  r <- demo_run()
+  sql <- workflow_sql(file.path(repo_root, "studies", "demo-301", "workflows", "2_standard", "2_1_sdtm", "DS.yaml"))
+  # The ordering DS used before sequence numbers were made stable.
+  by_date <- sub("ORDER BY entry_dt, DSSTDTC, kind_order, DSSPID", "ORDER BY DSSTDTC, DSSPID", sql, fixed = TRUE)
+  expect_false(identical(by_date, sql))
+  raw <- lapply(DEMO_DATES, function(d) {
+    read_raw_tables(r$path, d, c("Raw_ENROLL", "Raw_Randomization", "Raw_SDRGCOMP", "Raw_STUDCOMP", "Raw_SUBJ"))
+  })
+  old <- lapply(raw, RunSQL, strQuery = by_date)
+  new <- lapply(raw, RunSQL, strQuery = sql)
+  # The new SQL on the tables read back gives what the run wrote.
+  for (i in seq_along(DEMO_DATES)) {
+    expect_equal(as.character(new[[i]]$DSSEQ), read_written(r$path, DEMO_DATES[[i]], SDTM, "SDTM_DS")$DSSEQ)
+  }
+  moved <- seq_moved(old[[1]], old[[2]], "DSSPID", "DSSEQ")
+  expect_gt(length(moved), 0)
+  expect_identical(seq_moved(new[[1]], new[[2]], "DSSPID", "DSSEQ"), character())
+})
