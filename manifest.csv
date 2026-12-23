@@ -1,8 +1,8 @@
 package,repository,commit,tree,version,note
 sim.data,jwildfire/sim.data,0db809af251fed9df54650badfb7067b71928425,d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d,0.2.0,"tree is the git tree of inst/workflows, copied to studies/demo-301/workflows/1_raw"
 workr,,,,1.1.0,"the version the runs and tests used; its source is not recorded in the installed package, and sim.data's DESCRIPTION asks for Gilead-Public/workr@v1.1.1"
-duckdb,CRAN,,,2.0.1,
-DBI,CRAN,,,1.4.0,
+duckdb,CRAN,,,2.0.1,"used by sim.data, and by RunSQL for layers 2 to 5"
+DBI,CRAN,,,1.4.0,"used by sim.data, and by RunSQL for layers 2 to 5"
 yaml,CRAN,,,2.3.12,
 jsonlite,CRAN,,,2.0.0,
 digest,CRAN,,,0.6.39,

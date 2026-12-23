@@ -17,7 +17,9 @@
 #   5. runs the later layers (2 to 5), when the study has them, through workr:
 #      one RunProject() call per layer folder, in sorted order (run_layers());
 #   6. writes runs/<id>/snapshots/<YYYY-MM-DD>/<folder>/<Table>.csv,
-#      runs/<id>/lock.json and runs/<id>/run.json.
+#      runs/<id>/lock.json and runs/<id>/run.json. run.json lists every table
+#      written, raw and later layers, with its rows, columns and sha256.
+#      lock.json stays the raw tables' lock and nothing else.
 #
 # runs/ is ignored by git: raw tables are never committed. The study's
 # committed lock (studies/<id>/lock.json) is the lock of the pinned run; the
@@ -42,6 +44,7 @@ local({
   if (is.null(here)) here <- normalizePath("portfolio", mustWork = FALSE)
   source(file.path(dirname(here), "schema", "check.R"), local = globalenv())
   source(file.path(here, "raw_copy.R"), local = globalenv())
+  source(file.path(here, "steps.R"), local = globalenv())
   assign(".portfolio_root", dirname(here), envir = globalenv())
 })
 
@@ -170,7 +173,7 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
     snapshots = as.list(names(snaps)),
     tables = lapply(written, function(w) list(
       snapshot = w$snapshot, folder = w$folder, table = w$table, file = paste0(w$table, ".csv"),
-      rows = nrow(w$data), columns = as.list(names(w$data))
+      rows = nrow(w$data), columns = as.list(names(w$data)), sha256 = sha256_text(w$csv)
     ))
   )
   lock_text <- json_text(lock)
@@ -208,6 +211,10 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
     say("\n", d, "\n")
     for (e in Filter(function(e) e$snapshot == d, lock_tables)) {
       say(sprintf("  %-20s %7d rows %3d columns  sha256 %s\n", e$table, e$rows, e$columns, e$sha256))
+    }
+    for (w in Filter(function(w) w$snapshot == d && w$folder != "1_raw", written)) {
+      say(sprintf("  %-20s %7d rows %3d columns  sha256 %s  (%s)\n", w$table, nrow(w$data), ncol(w$data),
+                  sha256_text(w$csv), w$folder))
     }
   }
   say(sprintf("\nWrote %s: %d tables, lock.json and run.json.\n", dest, length(written)))

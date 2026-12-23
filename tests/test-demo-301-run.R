@@ -50,17 +50,24 @@ test_that("building sim-study publishes demo-301's run", {
   expect_equal(vapply(idx$snapshots, `[[`, "", "date"), c("2024-06-30", "2024-12-31"))
   n <- 0
   for (s in idx$snapshots) {
-    expect_equal(vapply(s$folders, `[[`, "", "id"), "raw")
-    expect_equal(s$folders[[1]]$label, "1 Raw")
-    for (t in s$folders[[1]]$tables) {
-      f <- file.path(sdir, "snapshots", s$date, "1_raw", t$file)
-      expect_equal(t$sha256, sha256_file(f))
-      expect_equal(t$bytes, file.size(f))
-      expect_equal(unlist(t$columns), strsplit(readLines(f, n = 1), ",")[[1]])
-      n <- n + 1
+    expect_equal(vapply(s$folders, `[[`, "", "id"), c("raw", "sdtm", "adam"))
+    expect_equal(vapply(s$folders, `[[`, "", "label"), c("1 Raw", "2.1 SDTM", "3 ADaM"))
+    expect_equal(vapply(s$folders[[2]]$tables, `[[`, "", "id"), c("SDTM_AE", "SDTM_DM", "SDTM_DS", "SDTM_EX"))
+    expect_equal(vapply(s$folders[[3]]$tables, `[[`, "", "id"), c("ADaM_ADAE", "ADaM_ADSL"))
+    for (fo in s$folders) {
+      for (t in fo$tables) {
+        f <- file.path(sdir, "snapshots", s$date, fo$path, t$file)
+        expect_equal(t$file, paste0(t$id, ".csv"))
+        expect_null(t$source_id)
+        expect_false(identical(t$label, t$id), info = t$id)
+        expect_equal(t$sha256, sha256_file(f))
+        expect_equal(t$bytes, file.size(f))
+        expect_equal(unlist(t$columns), strsplit(readLines(f, n = 1), ",")[[1]])
+        n <- n + 1
+      }
     }
   }
-  expect_equal(n, 50)
+  expect_equal(n, 50 + 2 * 6)
   # The rows match the lock's.
   lock <- jsonlite::read_json(file.path(repo_root, "studies", "demo-301", "lock.json"))
   rows <- stats::setNames(vapply(lock$tables, `[[`, 0, "rows"),
@@ -78,4 +85,155 @@ test_that("a portfolio built with no run says so", {
   expect_false(pj$studies[[1]]$run$published)
   expect_length(pj$studies[[1]]$run$snapshots, 0)
   expect_false(file.exists(file.path(out, "sim-study", "studies", "demo-301", "index.json")))
+})
+
+# demo-301's SDTM and ADaM tables, checked against the raw tables they came
+# from, at both snapshots of the one cached run.
+
+SDTM <- file.path("2_standard", "2_1_sdtm")
+ADAM <- "3_adam"
+DEMO_DATES <- c("2024-06-30", "2024-12-31")
+days <- function(a, b) as.integer(as.Date(a) - as.Date(b))
+
+test_that("demo-301's run writes the six SDTM and ADaM tables at each snapshot, with checksums in run.json", {
+  skip_without_sim_data()
+  r <- demo_run()
+  run <- jsonlite::read_json(file.path(r$path, "run.json"))
+  for (d in DEMO_DATES) {
+    got <- Filter(function(t) t$snapshot == d && t$folder != "1_raw", run$tables)
+    expect_equal(sort(paste(vapply(got, `[[`, "", "folder"), vapply(got, `[[`, "", "table"))),
+                 sort(c(paste(SDTM, c("SDTM_AE", "SDTM_DM", "SDTM_DS", "SDTM_EX")),
+                        paste(ADAM, c("ADaM_ADAE", "ADaM_ADSL")))))
+  }
+  for (t in run$tables) {
+    f <- file.path(r$path, "snapshots", t$snapshot, t$folder, t$file)
+    expect_equal(t$sha256, sha256_file(f), info = t$table)
+  }
+})
+
+test_that("SDTM DM has exactly one row per screened participant (one per Raw_SUBJ row)", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    dm <- read_written(r$path, d, SDTM, "SDTM_DM")
+    subj <- read_written(r$path, d, "1_raw", "Raw_SUBJ")
+    ie <- read_written(r$path, d, "1_raw", "Raw_IE")
+    expect_equal(nrow(dm), nrow(subj), info = d)
+    expect_false(anyDuplicated(dm$USUBJID) > 0)
+    expect_setequal(dm$SUBJID, subj$subjid)
+    # Every screened participant has inclusion and exclusion answers, and no one else does.
+    expect_setequal(dm$SUBJID, unique(ie$subjid))
+    expect_equal(dm$USUBJID, paste0(dm$STUDYID, "-", dm$SUBJID))
+    expect_equal(sum(dm$ARMNRS %in% "SCREEN FAILURE"), sum(subj$enrollyn == "N"))
+  }
+})
+
+test_that("ADSL days on study equal Raw_SUBJ timeonstudy for every enrolled participant", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    adsl <- read_written(r$path, d, ADAM, "ADaM_ADSL")
+    subj <- read_written(r$path, d, "1_raw", "Raw_SUBJ")
+    m <- merge(adsl, subj, by.x = "SUBJID", by.y = "subjid")
+    expect_equal(nrow(m), nrow(subj))
+    en <- m$enrollyn == "Y"
+    expect_equal(sum(adsl$ENRLFL == "Y"), sum(en))
+    expect_equal(m$STUDYDUR[en], m$timeonstudy[en], info = d)
+    expect_true(all(is.na(m$STUDYDUR[!en])))
+    # Where the study has ended, the days are a date difference, not a copy.
+    ended <- en & !is.na(m$EOSDT)
+    expect_equal(days(m$EOSDT[ended], m$ENRLDT[ended]), as.integer(m$timeonstudy[ended]))
+    dosed <- !is.na(m$TRTSDT)
+    expect_equal(m$TRTDUR[dosed], m$timeontreatment[dosed])
+  }
+})
+
+test_that("the derived end of study agrees with the death and withdrawal dates sim.data records", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    adsl <- read_written(r$path, d, ADAM, "ADaM_ADSL")
+    death <- read_written(r$path, d, "1_raw", "Raw_Death")
+    cons <- read_written(r$path, d, "1_raw", "Raw_Consents")
+    md <- merge(adsl, death, by.x = "SUBJID", by.y = "subjid")
+    expect_gt(nrow(md), 0)
+    expect_equal(md$EOSDT, md$death_dt, info = d)
+    expect_equal(md$DTHDT, md$death_dt)
+    mc <- merge(adsl, cons, by.x = "SUBJID", by.y = "subjid")
+    expect_gt(nrow(mc), 0)
+    expect_equal(mc$EOSDT, mc$cons_dt, info = d)
+    expect_true(all(mc$DCSREAS == "WITHDRAWAL BY SUBJECT"))
+  }
+})
+
+test_that("ADAE has exactly the Raw_AE rows of enrolled participants, by key", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    adae <- read_written(r$path, d, ADAM, "ADaM_ADAE")
+    ae <- read_written(r$path, d, "1_raw", "Raw_AE")
+    subj <- read_written(r$path, d, "1_raw", "Raw_SUBJ")
+    ae <- ae[ae$subjid %in% subj$subjid[subj$enrollyn == "Y"], ]
+    expect_equal(nrow(adae), nrow(ae), info = d)
+    expect_setequal(paste(adae$USUBJID, adae$AESPID), paste0(ae$studyid, "-", ae$subjid, " ", ae$event_id))
+    expect_false(anyDuplicated(paste(adae$USUBJID, adae$AESPID)) > 0)
+    sdtm <- read_written(r$path, d, SDTM, "SDTM_AE")
+    expect_equal(nrow(sdtm), nrow(read_written(r$path, d, "1_raw", "Raw_AE")))
+    # Treatment emergent means on or after the first dose.
+    te <- adae$TRTEMFL %in% "Y"
+    expect_true(all(as.Date(adae$ASTDT[te]) >= as.Date(adae$TRTSDT[te])))
+    expect_true(all(is.na(adae$TRTSDT[!te]) | as.Date(adae$ASTDT[!te]) < as.Date(adae$TRTSDT[!te])))
+  }
+})
+
+test_that("EX has one row per dosed participant, and its span is Raw_SUBJ timeontreatment", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    ex <- read_written(r$path, d, SDTM, "SDTM_EX")
+    subj <- read_written(r$path, d, "1_raw", "Raw_SUBJ")
+    dosed <- subj[!is.na(subj$firstdosedate), ]
+    expect_equal(nrow(ex), nrow(dosed), info = d)
+    expect_setequal(ex$USUBJID, paste0(dosed$studyid, "-", dosed$subjid))
+    m <- merge(ex, transform(dosed, USUBJID = paste0(studyid, "-", subjid)), by = "USUBJID")
+    ended <- !is.na(m$EXENDTC)
+    expect_equal(sum(ended), nrow(read_written(r$path, d, "1_raw", "Raw_SDRGCOMP")))
+    expect_equal(days(m$EXENDTC[ended], m$EXSTDTC[ended]), as.integer(m$timeontreatment[ended]))
+  }
+})
+
+test_that("DS has one end of study row per Raw_STUDCOMP row and one end of treatment row per Raw_SDRGCOMP row", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    ds <- read_written(r$path, d, SDTM, "SDTM_DS")
+    raw <- function(t) read_written(r$path, d, "1_raw", t)
+    eos <- ds[ds$DSSCAT %in% "STUDY PARTICIPATION" & !ds$DSDECOD %in% "SCREEN FAILURE", ]
+    eot <- ds[ds$DSSCAT %in% "STUDY TREATMENT", ]
+    expect_equal(nrow(eos), nrow(raw("Raw_STUDCOMP")), info = d)
+    expect_setequal(eos$DSSPID, raw("Raw_STUDCOMP")$event_id)
+    expect_equal(nrow(eot), nrow(raw("Raw_SDRGCOMP")))
+    expect_setequal(eot$DSSPID, raw("Raw_SDRGCOMP")$event_id)
+    expect_equal(sum(ds$DSDECOD %in% "SCREEN FAILURE"), sum(raw("Raw_ENROLL")$enrollyn == "N"))
+    expect_equal(sum(ds$DSDECOD %in% "RANDOMIZED"), nrow(raw("Raw_Randomization")))
+    # No participant has two disposition events of the same kind.
+    ev <- ds[ds$DSCAT == "DISPOSITION EVENT", ]
+    expect_false(anyDuplicated(paste(ev$USUBJID, ev$DSSCAT)) > 0)
+    expect_false(anyDuplicated(paste(ds$USUBJID, ds$DSSEQ)) > 0)
+  }
+})
+
+test_that("with codes held, every arm in SDTM and ADaM reads Blinded", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    rand <- read_written(r$path, d, "1_raw", "Raw_Randomization")
+    dm <- read_written(r$path, d, SDTM, "SDTM_DM")
+    adsl <- read_written(r$path, d, ADAM, "ADaM_ADSL")
+    adae <- read_written(r$path, d, ADAM, "ADaM_ADAE")
+    expect_equal(sum(dm$ARM %in% "Blinded"), nrow(rand))
+    for (v in list(dm$ARM, adsl$ARM, adsl$TRT01P, adae$ARM, adae$TRT01P)) {
+      expect_equal(unique(v[!is.na(v)]), "Blinded")
+    }
+  }
 })

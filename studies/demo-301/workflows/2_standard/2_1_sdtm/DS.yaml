@@ -1,0 +1,68 @@
+meta:
+  Type: SDTM
+  ID: DS
+  Description: >-
+    Disposition. One row per screen failure (Raw_ENROLL), randomization
+    (Raw_Randomization), end of treatment (Raw_SDRGCOMP) and end of study
+    (Raw_STUDCOMP). See README.md for each column's source.
+steps:
+  - name: RunSQL
+    output: SDTM_DS
+    params:
+      lData: lData
+      strQuery: |
+        WITH ev AS (
+          SELECT e.studyid, e.subjid, e.event_id AS DSSPID,
+                 coalesce(e.sfreas, 'SCREEN FAILURE') AS DSTERM,
+                 'SCREEN FAILURE' AS DSDECOD,
+                 'DISPOSITION EVENT' AS DSCAT,
+                 'STUDY PARTICIPATION' AS DSSCAT,
+                 e.enroll_dt AS DSSTDTC
+          FROM Raw_ENROLL e
+          WHERE e.enrollyn = 'N'
+          UNION ALL
+          SELECT r.studyid, r.subjid, r.event_id,
+                 'RANDOMIZED', 'RANDOMIZED',
+                 'PROTOCOL MILESTONE', NULL,
+                 r.rgmn_dt
+          FROM Raw_Randomization r
+          UNION ALL
+          SELECT t.studyid, t.subjid, t.event_id,
+                 CASE WHEN t.sdrgyn = 'Y' THEN 'COMPLETED'
+                      ELSE coalesce(s.drv_premature_discontinuation_reason, 'NOT COMPLETED') END,
+                 CASE WHEN t.sdrgyn = 'Y' THEN 'COMPLETED'
+                      ELSE upper(s.drv_premature_discontinuation_reason) END,
+                 'DISPOSITION EVENT', 'STUDY TREATMENT',
+                 -- SWAP at sim.data 0.4.0: becomes Raw_SDRGCOMP.treatment_end_dt.
+                 -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended.
+                 t.phase
+          FROM Raw_SDRGCOMP t
+          LEFT JOIN Raw_SUBJ s ON s.subjid = t.subjid
+          UNION ALL
+          SELECT c.studyid, c.subjid, c.event_id,
+                 CASE WHEN c.compyn = 'Y' THEN 'COMPLETED'
+                      ELSE coalesce(nullif(c.compreas, ''), 'NOT COMPLETED') END,
+                 CASE WHEN c.compyn = 'Y' THEN 'COMPLETED'
+                      WHEN c.compreas = 'Withdrew Consent' THEN 'WITHDRAWAL BY SUBJECT'
+                      ELSE upper(nullif(c.compreas, '')) END,
+                 'DISPOSITION EVENT', 'STUDY PARTICIPATION',
+                 -- SWAP at sim.data 0.4.0: becomes Raw_STUDCOMP.study_end_dt.
+                 -- Today: enrollment date plus Raw_SUBJ.timeonstudy, which stops
+                 -- at the end of study once a Raw_STUDCOMP row exists.
+                 s.enrolldt + s.timeonstudy
+          FROM Raw_STUDCOMP c
+          LEFT JOIN Raw_SUBJ s ON s.subjid = c.subjid
+        )
+        SELECT
+          studyid AS STUDYID,
+          'DS' AS DOMAIN,
+          studyid || '-' || subjid AS USUBJID,
+          CAST(row_number() OVER (PARTITION BY subjid ORDER BY DSSTDTC, DSSPID) AS INTEGER) AS DSSEQ,
+          DSSPID,
+          DSTERM,
+          DSDECOD,
+          DSCAT,
+          DSSCAT,
+          DSSTDTC
+        FROM ev
+        ORDER BY USUBJID, DSSEQ

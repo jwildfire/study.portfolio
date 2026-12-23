@@ -1,0 +1,48 @@
+meta:
+  Type: SDTM
+  ID: DM
+  Description: >-
+    Demographics. One row per screened participant: everyone with a Raw_SUBJ
+    row, enrolled or not. See README.md for each column's source.
+steps:
+  - name: RunSQL
+    output: SDTM_DM
+    params:
+      lData: lData
+      strQuery: |
+        SELECT
+          s.studyid AS STUDYID,
+          'DM' AS DOMAIN,
+          s.studyid || '-' || s.subjid AS USUBJID,
+          s.subjid AS SUBJID,
+          s.firstdosedate AS RFSTDTC,
+          -- SWAP at sim.data 0.4.0: RFENDTC becomes Raw_STUDCOMP.study_end_dt.
+          -- Today: enrollment date plus Raw_SUBJ.timeonstudy, for participants
+          -- with a Raw_STUDCOMP row (timeonstudy stops at the end of study).
+          CASE WHEN c.subjid IS NOT NULL THEN s.enrolldt + s.timeonstudy END AS RFENDTC,
+          s.firstdosedate AS RFXSTDTC,
+          -- SWAP at sim.data 0.4.0: RFXENDTC becomes Raw_SDRGCOMP.treatment_end_dt.
+          -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended.
+          t.phase AS RFXENDTC,
+          -- SWAP at sim.data 0.4.0: RFPENDTC becomes Raw_STUDCOMP.study_end_dt.
+          -- Today: as RFENDTC.
+          CASE WHEN c.subjid IS NOT NULL THEN s.enrolldt + s.timeonstudy END AS RFPENDTC,
+          d.death_dt AS DTHDTC,
+          CASE WHEN d.subjid IS NOT NULL THEN 'Y' END AS DTHFL,
+          s.invid AS SITEID,
+          s.agerep AS AGE,
+          CASE WHEN s.agerep IS NOT NULL THEN 'YEARS' END AS AGEU,
+          s.sex AS SEX,
+          upper(s.race) AS RACE,
+          r.arm AS ARM,
+          CASE
+            WHEN s.enrollyn = 'N' THEN 'SCREEN FAILURE'
+            WHEN r.subjid IS NULL THEN 'NOT ASSIGNED'
+          END AS ARMNRS,
+          s.country AS COUNTRY
+        FROM Raw_SUBJ s
+        LEFT JOIN Raw_Randomization r ON r.subjid = s.subjid
+        LEFT JOIN Raw_STUDCOMP c ON c.subjid = s.subjid
+        LEFT JOIN Raw_SDRGCOMP t ON t.subjid = s.subjid
+        LEFT JOIN Raw_Death d ON d.subjid = s.subjid
+        ORDER BY USUBJID

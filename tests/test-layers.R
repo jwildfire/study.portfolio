@@ -24,7 +24,9 @@ test_that("nested and flat layer folders run with workr, each seeing the results
 
 test_that("a study with no later layers runs none", {
   expect_length(run_layers(tempfile("none-"), fake_raw()), 0)
-  expect_length(run_layers(file.path(raw_copy_dir, ".."), fake_raw()), 0)
+  only_raw <- tempfile("only-raw-")
+  dir.create(file.path(only_raw, "1_raw"), recursive = TRUE)
+  expect_length(run_layers(only_raw, fake_raw()), 0)
 })
 
 test_that("a repeated result name stops the run before anything runs", {

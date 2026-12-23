@@ -1,3 +1,43 @@
+# study.portfolio 0.3.0
+
+demo-301's first SDTM and ADaM tables, made from its raw tables at each snapshot, written and
+published beside them.
+
+## What it adds
+
+- `studies/demo-301/workflows/2_standard/2_1_sdtm/`: SDTM_DM, SDTM_DS, SDTM_EX and SDTM_AE.
+- `studies/demo-301/workflows/3_adam/`: ADaM_ADSL and ADaM_ADAE.
+  - Each is one workr workflow with one SQL step. Each folder's `README.md` lists every column,
+    its raw source, the standard columns left out and why.
+  - Nothing in them makes data. Three values sim.data 0db809a does not hold in its snapshots are
+    worked out from what it does, each marked `SWAP at sim.data 0.4.0:` in its SQL: the end of
+    study (enrollment date plus `timeonstudy`), the end of treatment (`Raw_SDRGCOMP.phase`) and
+    the reported adverse event term (the coded preferred term).
+- `portfolio/steps.R`: `RunSQL(lData, strQuery)`, a workflow step that joins the tables a query
+  names in an in-memory duckdb. workr's `RunQuery` takes one table only.
+- `run_study()` writes each layer's tables under `snapshots/<date>/<folder>/`, prints them, and
+  records every table's sha256 in `run.json`. `lock.json` is unchanged: the raw tables only.
+- `build_portfolio()` publishes the `sdtm` and `adam` folders with labels for the six tables, and
+  stops if a copied table does not match its sha256 in `run.json`.
+- With codes held, ARM and TRT01P read `Blinded` in every SDTM and ADaM table too. This is still
+  a display rule for practice, not real blinding: the seed is public and the arms can be recovered.
+
+## How it was checked
+
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2066 passing, 0 failing,
+  0 skipped, in 40 to 72 seconds of wall time on two runs (a demo-301 run takes 16 to 40 seconds).
+- At both demo-301 snapshots: SDTM_DM has one row per `Raw_SUBJ` row (everyone screened, the
+  same people as in `Raw_IE`); ADSL's days on study equal `timeonstudy` for every enrolled
+  participant, and its end of study equals every `Raw_Death` and `Raw_Consents` date; ADAE has
+  exactly the `Raw_AE` rows of enrolled participants, by key; SDTM_EX has one row per dosed
+  participant and its span equals `timeontreatment`; SDTM_DS has one end of study row per
+  `Raw_STUDCOMP` row and one end of treatment row per `Raw_SDRGCOMP` row.
+- Two runs give identical SDTM and ADaM tables and `run.json`, byte for byte (tiny-1 with
+  demo-301's layers); a fresh demo-301 run still gives the committed `lock.json`.
+- A repeated result name in a copy of demo-301's layers stops the run, naming both files, and
+  writes nothing.
+- The run and the build were run and their output read: `demos/v0.3.0.md`.
+
 # study.portfolio 0.2.0
 
 A study's raw tables: run from its seed, locked by checksum, blinded when its codes are held,

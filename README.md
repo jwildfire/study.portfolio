@@ -36,12 +36,16 @@ the tests were run with.
     with the study id, the seed and the sim.data commit. No times and no paths, so two runs give
     the same file byte for byte. The study's own copy is committed at `studies/<id>/lock.json`,
     and the run says whether it matches;
-  - `run.json`: what was written, read by the build.
-- When the study's treatment codes are `held`, every treatment arm is written as `Blinded`. The
+  - `snapshots/<date>/<folder>/<Table>.csv`: each later layer's tables, in the same plain CSV;
+  - `run.json`: every table written, raw and later layers, with its rows, columns and sha256,
+    read by the build. `lock.json` stays the raw tables' lock only.
+- When the study's treatment codes are `held`, every treatment arm is written as `Blinded`: in
+  the raw tables and in every SDTM and ADaM table made from them (ARM in SDTM_DM, ARM and TRT01P
+  in ADaM_ADSL and ADaM_ADAE). The later layers read the arm only after it is hidden. The
   lock is taken before that, so it is the same held or released. `run_study("demo-301",
   treatment_codes = "released")` shows the arms.
 - What `Blinded` does and does not hide. It is a display rule for practicing a blinded review,
-  not real blinding. The study's seed is public, the copied sim.data files under
+  not real blinding, in the raw, SDTM and ADaM tables alike. The study's seed is public, the copied sim.data files under
   `workflows/1_raw/` name the arms in their SQL, and anyone can run sim.data again from the seed
   and see each participant's arm. Do not treat a held study as concealing anything.
 - A study runs sim.data's workflows from its own copy, `studies/<id>/workflows/1_raw/`, made
@@ -49,7 +53,44 @@ the tests were run with.
   git tree hash, license and a sha256 per file; the run checks the copy against it first.
 - Layers 2 to 5, when a study has them, are folders beside `1_raw` (`2_standard/2_1_sdtm`,
   `3_adam`, and so on), run by workr in sorted order. Each workflow's result is named from its
-  `Type` and `ID`; a name used twice stops the run.
+  `Type` and `ID`; a name used twice stops the run, naming both files.
+
+## demo-301's SDTM and ADaM tables
+
+demo-301 has two later layers. Each workflow is one SQL query, run by `RunSQL()`
+(`portfolio/steps.R`), which joins the tables the query names in an in-memory duckdb. workr's
+own `RunQuery` takes one table only. Nothing in these layers makes data: every value is read or
+worked out from the raw tables, and a standard column with no raw source is left out.
+
+| Folder | Table | What it is | Rows |
+|---|---|---|---|
+| `2_standard/2_1_sdtm` | SDTM_DM | Demographics | one per screened participant (a `Raw_SUBJ` row) |
+| | SDTM_DS | Disposition | one per screen failure, randomization, end of treatment and end of study |
+| | SDTM_EX | Exposure | one per dosed participant, first dose to end of treatment |
+| | SDTM_AE | Adverse events | one per `Raw_AE` row |
+| `3_adam` | ADaM_ADSL | Subject level | one per screened participant, with enrolled, randomized and dosed flags |
+| | ADaM_ADAE | Adverse events for analysis | one per adverse event of an enrolled participant, with study days and a treatment emergent flag |
+
+Each folder's `README.md` lists every column, where it comes from, and what is left out and why.
+In short: no arm codes or actual treatment, no consent or birth date, no single doses, no
+severity (sim.data grades toxicity instead), and no analysis set rules beyond the three flags.
+
+### SWAP at sim.data 0.4.0
+
+The snapshot tables of sim.data 0db809a hold no end of study date, no end of treatment date and
+no reported adverse event term. Three values are worked out from what they do hold, each marked
+`SWAP at sim.data 0.4.0:` in its SQL:
+
+1. End of study: `Raw_SUBJ.enrolldt + timeonstudy`, for participants with a `Raw_STUDCOMP` row.
+   Becomes `Raw_STUDCOMP.study_end_dt`. Used in SDTM_DM, SDTM_DS and ADaM_ADSL.
+2. End of treatment: `Raw_SDRGCOMP.phase`. Becomes `Raw_SDRGCOMP.treatment_end_dt`. Used in
+   SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE.
+3. Reported term: the coded preferred term `Raw_AE.mdrpt_nsv`. Becomes `Raw_AE.aeterm`. Used in
+   SDTM_AE and ADaM_ADAE.
+
+Because of the first, ADSL's days on study equal `timeonstudy` partly by construction today; the
+tests also check the end of study against the death and withdrawal dates sim.data records
+separately.
 
 ## Checking a study and building a portfolio
 
@@ -75,7 +116,9 @@ the build needs git for the commit it records.
   The build stops, writing nothing, if a listed study is missing or fails the check. When a study
   has a run in `runs/<id>/`, the build also publishes it: the tables under
   `studies/<id>/snapshots/`, and `studies/<id>/index.json` listing each snapshot, folder and
-  table with its rows, columns, size and sha256.
+  table with its rows, columns, size and sha256. Folder ids are `raw`, `sdtm`, `operations`,
+  `adam`, `ard`, `metrics`, `results` and `displays`; only folders with tables are listed. The
+  build stops if a copied table does not match the sha256 in `run.json`.
 - Run the tests:
 
   ```sh

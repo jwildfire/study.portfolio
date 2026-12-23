@@ -23,15 +23,22 @@ copy_dir <- function(from, to) {
 }
 
 # A temporary repository holding the tiny-1 study with demo-301's copy of
-# sim.data's workflows, and a portfolio listing it. With `layers`, the
-# workr fixture's layer folders are added beside 1_raw.
+# sim.data's workflows, and a portfolio listing it. With `layers = TRUE`, the
+# workr fixture's layer folders are added beside 1_raw; with
+# `layers = "demo-301"`, demo-301's own layer folders (SDTM and ADaM).
 tiny_root <- function(layers = FALSE) {
   root <- tempfile("tiny-root-")
   study <- file.path(root, "studies", "tiny-1")
   dir.create(study, recursive = TRUE)
   file.copy(file.path(repo_root, "tests", "fixtures", "studies", "tiny-1", "study.yaml"), study)
   copy_dir(raw_copy_dir, file.path(study, "workflows", "1_raw"))
-  if (layers) copy_dir(file.path(repo_root, "tests", "fixtures", "workr-layers"), file.path(study, "workflows"))
+  if (identical(layers, "demo-301")) {
+    for (l in c("2_standard", "3_adam")) {
+      copy_dir(file.path(repo_root, "studies", "demo-301", "workflows", l), file.path(study, "workflows", l))
+    }
+  } else if (isTRUE(layers)) {
+    copy_dir(file.path(repo_root, "tests", "fixtures", "workr-layers"), file.path(study, "workflows"))
+  }
   dir.create(file.path(root, "portfolio"))
   writeLines(c("format: study.portfolio/portfolio/1", "id: tiny", "title: Tiny", "studies: [tiny-1]"),
              file.path(root, "portfolio", "tiny.yaml"))
@@ -41,3 +48,9 @@ tiny_root <- function(layers = FALSE) {
 files_under <- function(dir) list.files(dir, recursive = TRUE, full.names = TRUE, all.files = TRUE)
 
 file_text <- function(path) rawToChar(readBin(path, "raw", file.size(path)))
+
+# A table a run wrote, read back with every column as text and empty as NA.
+read_written <- function(run_path, snapshot, folder, table) {
+  utils::read.csv(file.path(run_path, "snapshots", snapshot, folder, paste0(table, ".csv")),
+                  colClasses = "character", na.strings = "", check.names = FALSE)
+}

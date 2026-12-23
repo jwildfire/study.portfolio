@@ -1,0 +1,35 @@
+meta:
+  Type: SDTM
+  ID: AE
+  Description: >-
+    Adverse events. One row per Raw_AE row. See README.md for each column's
+    source.
+steps:
+  - name: RunSQL
+    output: SDTM_AE
+    params:
+      lData: lData
+      strQuery: |
+        SELECT
+          a.studyid AS STUDYID,
+          'AE' AS DOMAIN,
+          a.studyid || '-' || a.subjid AS USUBJID,
+          CAST(row_number() OVER (PARTITION BY a.subjid ORDER BY a.aest_dt, a.event_id) AS INTEGER) AS AESEQ,
+          a.event_id AS AESPID,
+          -- SWAP at sim.data 0.4.0: AETERM becomes Raw_AE.aeterm, the reported term.
+          -- Today: the coded preferred term, the only term the raw table holds.
+          a.mdrpt_nsv AS AETERM,
+          a.mdrpt_nsv AS AEDECOD,
+          a.mdrsoc_nsv AS AEBODSYS,
+          a.aeser AS AESER,
+          a.aerel AS AEREL,
+          a.aetoxgr AS AETOXGR,
+          upper(a.aeout) AS AEOUT,
+          CASE a.aesdth WHEN 'Yes' THEN 'Y' WHEN 'No' THEN 'N' END AS AESDTH,
+          a.aest_dt AS AESTDTC,
+          -- An ongoing event (aeongo Y) has no end date; Raw_AE.aeen_dt then
+          -- holds the last day it was seen, which is not written.
+          CASE WHEN a.aeongo = 'N' THEN a.aeen_dt END AS AEENDTC,
+          CASE WHEN a.aeongo = 'Y' THEN 'ONGOING' END AS AEENRF
+        FROM Raw_AE a
+        ORDER BY USUBJID, AESEQ

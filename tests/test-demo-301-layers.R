@@ -1,0 +1,62 @@
+# demo-301's own layer folders (SDTM and ADaM), run on the small tiny-1 study
+# so they can be run more than once quickly.
+
+demo_layers <- file.path(repo_root, "studies", "demo-301", "workflows")
+
+test_that("two runs give identical SDTM and ADaM tables, byte for byte", {
+  skip_without_sim_data()
+  root <- tiny_root(layers = "demo-301")
+  t0 <- Sys.time()
+  a <- run_study("tiny-1", out = tempfile("runs-a-"), root = root, quiet = TRUE)
+  message(sprintf("tiny-1 run with demo-301's layers: %.1f s", as.numeric(Sys.time() - t0, units = "secs")))
+  b <- run_study("tiny-1", out = tempfile("runs-b-"), root = root, quiet = TRUE)
+  fa <- sort(list.files(a$path, recursive = TRUE))
+  expect_equal(fa, sort(list.files(b$path, recursive = TRUE)))
+  derived <- fa[grepl("/(2_standard|3_adam)/", fa)]
+  expect_length(derived, 2 * 6)
+  for (f in c(derived, "run.json", "lock.json")) {
+    expect_identical(read_bytes(file.path(a$path, f)), read_bytes(file.path(b$path, f)), info = f)
+  }
+  # With codes held no real arm shows in any derived table.
+  for (f in derived) expect_false(grepl("Arm A|Arm B", file_text(file.path(a$path, f))), info = f)
+})
+
+test_that("with codes released, SDTM and ADaM show the real arms", {
+  skip_without_sim_data()
+  root <- tiny_root(layers = "demo-301")
+  r <- run_study("tiny-1", out = tempfile("runs-"), root = root, treatment_codes = "released", quiet = TRUE)
+  adsl <- read_written(r$path, "2024-06-30", "3_adam", "ADaM_ADSL")
+  arms <- unique(adsl$ARM[!is.na(adsl$ARM)])
+  expect_gt(length(arms), 0)
+  expect_false("Blinded" %in% arms)
+})
+
+test_that("in a copy of demo-301's layers, a repeated result name stops the run and names both files", {
+  dir <- tempfile("demo-layers-")
+  for (l in c("2_standard", "3_adam")) copy_dir(file.path(demo_layers, l), file.path(dir, l))
+  file.copy(file.path(dir, "2_standard", "2_1_sdtm", "DM.yaml"), file.path(dir, "3_adam", "DM_copy.yaml"))
+  err <- expect_error(layer_plan(dir), "cannot run")
+  expect_match(conditionMessage(err), "The result name `SDTM_DM` is used twice", fixed = TRUE)
+  expect_match(conditionMessage(err), "2_standard/2_1_sdtm/DM.yaml", fixed = TRUE)
+  expect_match(conditionMessage(err), "3_adam/DM_copy.yaml", fixed = TRUE)
+})
+
+test_that("run_study stops, writing nothing, when a real study layout repeats a result name", {
+  skip_without_sim_data()
+  root <- tiny_root(layers = "demo-301")
+  wf <- file.path(root, "studies", "tiny-1", "workflows")
+  file.copy(file.path(wf, "3_adam", "ADSL.yaml"), file.path(wf, "2_standard", "2_1_sdtm", "ADSL_early.yaml"))
+  out <- tempfile("runs-")
+  err <- expect_error(run_study("tiny-1", out = out, root = root, quiet = TRUE), "used twice")
+  expect_match(conditionMessage(err), "2_standard/2_1_sdtm/ADSL_early.yaml", fixed = TRUE)
+  expect_match(conditionMessage(err), "3_adam/ADSL.yaml", fixed = TRUE)
+  expect_false(dir.exists(file.path(out, "tiny-1")))
+})
+
+test_that("RunSQL joins the tables a query names and refuses a query that names none", {
+  ld <- list(A = data.frame(k = c(2L, 1L), x = c("b", "a")), B = data.frame(k = 1:2, y = c("p", "q")),
+             AB = "not a table")
+  got <- RunSQL(ld, "SELECT A.k, x, y FROM A JOIN B ON A.k = B.k ORDER BY A.k")
+  expect_equal(got, data.frame(k = 1:2, x = c("a", "b"), y = c("p", "q")))
+  expect_error(RunSQL(ld, "SELECT 1 FROM C"), "names none of the tables")
+})

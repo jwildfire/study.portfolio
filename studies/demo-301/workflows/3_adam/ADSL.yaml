@@ -1,0 +1,86 @@
+meta:
+  Type: ADaM
+  ID: ADSL
+  Description: >-
+    Subject level. One row per screened participant, from SDTM_DM and SDTM_DS,
+    with Raw_SUBJ for the enrollment date and the time on study of
+    participants still on study. See README.md for each column's source.
+steps:
+  - name: RunSQL
+    output: ADaM_ADSL
+    params:
+      lData: lData
+      strQuery: |
+        WITH eos AS (
+          SELECT USUBJID, DSDECOD FROM SDTM_DS
+          WHERE DSCAT = 'DISPOSITION EVENT' AND DSSCAT = 'STUDY PARTICIPATION'
+            AND DSDECOD <> 'SCREEN FAILURE'
+        ),
+        eot AS (
+          SELECT USUBJID, DSDECOD FROM SDTM_DS
+          WHERE DSCAT = 'DISPOSITION EVENT' AND DSSCAT = 'STUDY TREATMENT'
+        ),
+        rnd AS (
+          SELECT USUBJID, DSSTDTC FROM SDTM_DS WHERE DSDECOD = 'RANDOMIZED'
+        )
+        SELECT
+          dm.STUDYID,
+          dm.USUBJID,
+          dm.SUBJID,
+          dm.SITEID,
+          dm.COUNTRY,
+          dm.AGE,
+          dm.AGEU,
+          dm.SEX,
+          dm.RACE,
+          dm.ARM,
+          dm.ARM AS TRT01P,
+          CASE WHEN s.enrollyn = 'Y' THEN 'Y' ELSE 'N' END AS ENRLFL,
+          CASE WHEN rnd.USUBJID IS NOT NULL THEN 'Y' ELSE 'N' END AS RANDFL,
+          CASE WHEN dm.RFXSTDTC IS NOT NULL THEN 'Y' ELSE 'N' END AS SAFFL,
+          s.enrolldt AS ENRLDT,
+          rnd.DSSTDTC AS RANDDT,
+          dm.RFXSTDTC AS TRTSDT,
+          -- SWAP at sim.data 0.4.0: TRTEDT comes from Raw_SDRGCOMP.treatment_end_dt
+          -- (through SDTM_DM.RFXENDTC). Today: Raw_SDRGCOMP.phase.
+          dm.RFXENDTC AS TRTEDT,
+          -- SWAP at sim.data 0.4.0: EOSDT comes from Raw_STUDCOMP.study_end_dt
+          -- (through SDTM_DM.RFPENDTC). Today: enrollment date plus timeonstudy.
+          dm.RFPENDTC AS EOSDT,
+          CASE
+            WHEN s.enrollyn <> 'Y' THEN NULL
+            WHEN eos.DSDECOD = 'COMPLETED' THEN 'COMPLETED'
+            WHEN eos.USUBJID IS NOT NULL THEN 'DISCONTINUED'
+            ELSE 'ONGOING'
+          END AS EOSSTT,
+          CASE WHEN eos.DSDECOD <> 'COMPLETED' THEN eos.DSDECOD END AS DCSREAS,
+          CASE
+            WHEN dm.RFXSTDTC IS NULL THEN NULL
+            WHEN eot.DSDECOD = 'COMPLETED' THEN 'COMPLETED'
+            WHEN eot.USUBJID IS NOT NULL THEN 'DISCONTINUED'
+            ELSE 'ONGOING'
+          END AS EOTSTT,
+          CASE WHEN eot.DSDECOD <> 'COMPLETED' THEN eot.DSDECOD END AS DCTREAS,
+          dm.DTHFL,
+          dm.DTHDTC AS DTHDT,
+          -- Days on study: end of study minus enrollment, in days. For a
+          -- participant still on study no raw table holds the snapshot date,
+          -- so Raw_SUBJ.timeonstudy is used as it stands.
+          CAST(CASE
+            WHEN s.enrollyn <> 'Y' THEN NULL
+            WHEN dm.RFPENDTC IS NOT NULL THEN dm.RFPENDTC - s.enrolldt
+            ELSE s.timeonstudy
+          END AS INTEGER) AS STUDYDUR,
+          -- Days on treatment: end of treatment minus first dose, in days. Still
+          -- on treatment: Raw_SUBJ.timeontreatment as it stands.
+          CAST(CASE
+            WHEN dm.RFXSTDTC IS NULL THEN NULL
+            WHEN dm.RFXENDTC IS NOT NULL THEN dm.RFXENDTC - dm.RFXSTDTC
+            ELSE s.timeontreatment
+          END AS INTEGER) AS TRTDUR
+        FROM SDTM_DM dm
+        LEFT JOIN Raw_SUBJ s ON s.studyid || '-' || s.subjid = dm.USUBJID
+        LEFT JOIN rnd ON rnd.USUBJID = dm.USUBJID
+        LEFT JOIN eos ON eos.USUBJID = dm.USUBJID
+        LEFT JOIN eot ON eot.USUBJID = dm.USUBJID
+        ORDER BY dm.USUBJID

@@ -1,0 +1,29 @@
+meta:
+  Type: SDTM
+  ID: EX
+  Description: >-
+    Exposure. One row per dosed participant (Raw_SUBJ.firstdosedate is set),
+    from first dose to the end of treatment. sim.data records no single doses,
+    so this is one span per participant. See README.md.
+steps:
+  - name: RunSQL
+    output: SDTM_EX
+    params:
+      lData: lData
+      strQuery: |
+        SELECT
+          s.studyid AS STUDYID,
+          'EX' AS DOMAIN,
+          s.studyid || '-' || s.subjid AS USUBJID,
+          CAST(1 AS INTEGER) AS EXSEQ,
+          p.product AS EXTRT,
+          s.firstdosedate AS EXSTDTC,
+          -- SWAP at sim.data 0.4.0: EXENDTC becomes Raw_SDRGCOMP.treatment_end_dt.
+          -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended. Empty
+          -- while treatment goes on.
+          t.phase AS EXENDTC
+        FROM Raw_SUBJ s
+        CROSS JOIN Raw_STUDY p
+        LEFT JOIN Raw_SDRGCOMP t ON t.subjid = s.subjid
+        WHERE s.firstdosedate IS NOT NULL
+        ORDER BY USUBJID

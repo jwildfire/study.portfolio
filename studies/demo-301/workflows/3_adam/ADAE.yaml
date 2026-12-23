@@ -1,0 +1,51 @@
+meta:
+  Type: ADaM
+  ID: ADAE
+  Priority: 1
+  Description: >-
+    Adverse events for analysis. One row per SDTM_AE row of an enrolled
+    participant, with ADSL's treatment, dates and flags. Priority 1 runs it
+    after ADSL, which it reads. See README.md.
+steps:
+  - name: RunSQL
+    output: ADaM_ADAE
+    params:
+      lData: lData
+      strQuery: |
+        SELECT
+          ae.STUDYID,
+          ae.USUBJID,
+          sl.SUBJID,
+          sl.SITEID,
+          sl.ARM,
+          sl.TRT01P,
+          sl.SAFFL,
+          sl.TRTSDT,
+          sl.TRTEDT,
+          ae.AESEQ,
+          ae.AESPID,
+          ae.AETERM,
+          ae.AEDECOD,
+          ae.AEBODSYS,
+          ae.AESER,
+          ae.AEREL,
+          ae.AETOXGR,
+          ae.AEOUT,
+          ae.AESDTH,
+          ae.AEENRF,
+          ae.AESTDTC AS ASTDT,
+          ae.AEENDTC AS AENDT,
+          -- Study day: day 1 is the first dose; there is no day 0.
+          CAST(CASE WHEN sl.TRTSDT IS NULL OR ae.AESTDTC IS NULL THEN NULL
+                    WHEN ae.AESTDTC >= sl.TRTSDT THEN ae.AESTDTC - sl.TRTSDT + 1
+                    ELSE ae.AESTDTC - sl.TRTSDT END AS INTEGER) AS ASTDY,
+          CAST(CASE WHEN sl.TRTSDT IS NULL OR ae.AEENDTC IS NULL THEN NULL
+                    WHEN ae.AEENDTC >= sl.TRTSDT THEN ae.AEENDTC - sl.TRTSDT + 1
+                    ELSE ae.AEENDTC - sl.TRTSDT END AS INTEGER) AS AENDY,
+          -- Treatment emergent: starts on or after the first dose. No window
+          -- after the last dose is applied.
+          CASE WHEN sl.TRTSDT IS NOT NULL AND ae.AESTDTC >= sl.TRTSDT THEN 'Y' END AS TRTEMFL
+        FROM SDTM_AE ae
+        JOIN ADaM_ADSL sl ON sl.USUBJID = ae.USUBJID
+        WHERE sl.ENRLFL = 'Y'
+        ORDER BY ae.USUBJID, ae.AESEQ

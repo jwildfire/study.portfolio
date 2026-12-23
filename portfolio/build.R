@@ -56,7 +56,9 @@ TABLE_LABELS <- c(
   Raw_OverallResponse = "Overall response", Raw_PD = "Protocol deviations", Raw_PK = "Pharmacokinetics",
   Raw_QUERY = "Queries", Raw_Randomization = "Randomization", Raw_SDRGCOMP = "End of treatment",
   Raw_SDRWORKLOAD = "Source data review workload", Raw_SITE = "Sites", Raw_STUDCOMP = "End of study",
-  Raw_STUDY = "Study", Raw_SUBJ = "Participants", Raw_VISIT = "Visits", Raw_VS = "Vital signs"
+  Raw_STUDY = "Study", Raw_SUBJ = "Participants", Raw_VISIT = "Visits", Raw_VS = "Vital signs",
+  SDTM_DM = "Demographics", SDTM_DS = "Disposition", SDTM_EX = "Exposure", SDTM_AE = "Adverse events",
+  ADaM_ADSL = "Subject level analysis dataset", ADaM_ADAE = "Adverse event analysis dataset"
 )
 
 #' Build one portfolio.
@@ -189,6 +191,10 @@ publish_run <- function(pub, doc, dest) {
         to <- file.path(dest, "snapshots", d, lf$path, paste0(t$table, ".csv"))
         dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
         file.copy(file.path(pub$dir, "snapshots", d, t$folder, t$file), to)
+        sha <- sha256_file(to)
+        if (!is.null(t$sha256) && !identical(sha, t$sha256)) {
+          stop(sprintf("%s at %s does not match the sha256 in run.json. Run the study again.", t$table, d), call. = FALSE)
+        }
         e <- list(
           id = t$table,
           file = paste0(t$table, ".csv"),
@@ -196,7 +202,7 @@ publish_run <- function(pub, doc, dest) {
           rows = t$rows,
           columns = as.list(unlist(t$columns)),
           bytes = file.size(to),
-          sha256 = sha256_file(to)
+          sha256 = sha
         )
         if (!is.null(t$source_id) && !identical(t$source_id, t$table)) e$source_id <- t$source_id
         entries[[length(entries) + 1]] <- e
