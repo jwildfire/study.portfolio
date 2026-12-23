@@ -1,19 +1,4 @@
-# One full run of demo-301, compared with its committed lock, then built.
-
-demo_run <- local({
-  cache <- NULL
-  function() {
-    if (is.null(cache)) {
-      out <- tempfile("runs-")
-      t0 <- Sys.time()
-      r <- run_study("demo-301", out = out, quiet = TRUE)
-      r$seconds <- as.numeric(Sys.time() - t0, units = "secs")
-      r$out <- out
-      cache <<- r
-    }
-    cache
-  }
-})
+# One full run of demo-301 (demo_run() is in helper-run.R), compared with its committed lock, then built.
 
 test_that("a fresh run of demo-301 gives its committed lock.json, byte for byte", {
   skip_without_sim_data()
@@ -50,10 +35,12 @@ test_that("building sim-study publishes demo-301's run", {
   expect_equal(vapply(idx$snapshots, `[[`, "", "date"), c("2024-06-30", "2024-12-31"))
   n <- 0
   for (s in idx$snapshots) {
-    expect_equal(vapply(s$folders, `[[`, "", "id"), c("raw", "sdtm", "adam"))
-    expect_equal(vapply(s$folders, `[[`, "", "label"), c("1 Raw", "2.1 SDTM", "3 ADaM"))
+    expect_equal(vapply(s$folders, `[[`, "", "id"), c("raw", "sdtm", "adam", "ard", "metrics"))
+    expect_equal(vapply(s$folders, `[[`, "", "label"), c("1 Raw", "2.1 SDTM", "3 ADaM", "4.1 ARD", "4.2 Metrics"))
     expect_equal(vapply(s$folders[[2]]$tables, `[[`, "", "id"), c("SDTM_AE", "SDTM_DM", "SDTM_DS", "SDTM_EX"))
     expect_equal(vapply(s$folders[[3]]$tables, `[[`, "", "id"), c("ADaM_ADAE", "ADaM_ADSL"))
+    expect_equal(vapply(s$folders[[4]]$tables, `[[`, "", "id"), "ARD_AE_COUNTS")
+    expect_equal(vapply(s$folders[[5]]$tables, `[[`, "", "id"), sort(KRI_TABLES))
     for (fo in s$folders) {
       for (t in fo$tables) {
         f <- file.path(sdir, "snapshots", s$date, fo$path, t$file)
@@ -67,7 +54,7 @@ test_that("building sim-study publishes demo-301's run", {
       }
     }
   }
-  expect_equal(n, 50 + 2 * 6)
+  expect_equal(n, 50 + 2 * 12)
   # The rows match the lock's.
   lock <- jsonlite::read_json(file.path(repo_root, "studies", "demo-301", "lock.json"))
   rows <- stats::setNames(vapply(lock$tables, `[[`, 0, "rows"),
@@ -92,10 +79,12 @@ test_that("a portfolio built with no run says so", {
 
 SDTM <- file.path("2_standard", "2_1_sdtm")
 ADAM <- "3_adam"
+ARD <- file.path("4_reporting", "4_1_ard")
+METRICS <- file.path("4_reporting", "4_2_metrics")
 DEMO_DATES <- c("2024-06-30", "2024-12-31")
 days <- function(a, b) as.integer(as.Date(a) - as.Date(b))
 
-test_that("demo-301's run writes the six SDTM and ADaM tables at each snapshot, with checksums in run.json", {
+test_that("demo-301's run writes the twelve SDTM, ADaM, ARD and metric tables at each snapshot, with checksums in run.json", {
   skip_without_sim_data()
   r <- demo_run()
   run <- jsonlite::read_json(file.path(r$path, "run.json"))
@@ -103,7 +92,8 @@ test_that("demo-301's run writes the six SDTM and ADaM tables at each snapshot, 
     got <- Filter(function(t) t$snapshot == d && t$folder != "1_raw", run$tables)
     expect_equal(sort(paste(vapply(got, `[[`, "", "folder"), vapply(got, `[[`, "", "table"))),
                  sort(c(paste(SDTM, c("SDTM_AE", "SDTM_DM", "SDTM_DS", "SDTM_EX")),
-                        paste(ADAM, c("ADaM_ADAE", "ADaM_ADSL")))))
+                        paste(ADAM, c("ADaM_ADAE", "ADaM_ADSL")),
+                        paste(ARD, "ARD_AE_COUNTS"), paste(METRICS, KRI_TABLES))))
   }
   for (t in run$tables) {
     f <- file.path(r$path, "snapshots", t$snapshot, t$folder, t$file)
@@ -234,6 +224,12 @@ test_that("with codes held, every arm in SDTM and ADaM reads Blinded", {
     expect_equal(sum(dm$ARM %in% "Blinded"), nrow(rand))
     for (v in list(dm$ARM, adsl$ARM, adsl$TRT01P, adae$ARM, adae$TRT01P)) {
       expect_equal(unique(v[!is.na(v)]), "Blinded")
+    }
+    # The ARD and metric tables carry no arm at all.
+    for (t in names(r$tables[[d]])) {
+      if (startsWith(t, "ARD_") || startsWith(t, "Analysis_")) {
+        expect_false(any(c("ARM", "TRT01P", "ACTARM", "arm") %in% names(r$tables[[d]][[t]])), info = t)
+      }
     }
   }
 })

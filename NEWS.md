@@ -1,3 +1,44 @@
+# study.portfolio 0.4.0
+
+demo-301's first reporting tables: adverse event counts by site, and gsm's adverse event rate
+(KRI 0001) computed from ADaM, shown identical to gsm's own route from the raw tables.
+
+## What it adds
+
+- `studies/demo-301/workflows/4_reporting/4_1_ard/`: ARD_AE_COUNTS, one SQL query on ADaM_ADSL
+  and ADaM_ADAE. One row per site with an enrolled participant, sites with no adverse event
+  included, with the enrolled count, adverse events (all, serious, treatment emergent) and total
+  days on study. Wide, one row per site; the folder's `README.md` says why.
+- `studies/demo-301/workflows/4_reporting/4_2_metrics/`: gsm.kri 1.7.0's `kri0001.yaml`
+  (Gilead Sciences, Apache License 2.0), copied with a NOTICE and a SOURCE.json and changed only
+  to read ADaM_ADSL (enrolled participants) and ADaM_ADAE in place of gsm.mapping's Mapped_SUBJ
+  and Mapped_AE. gsm.core 1.3.1 runs it. Five small workflows take its five tables out of the
+  list it ends with: `Analysis_kri0001_Input`, `_Transformed`, `_Analyzed`, `_Flagged` and
+  `_Summary`. The folder's `README.md` gives the naming.
+- `tests/fixtures/gsm.kri/`: the published `kri0001.yaml`, unmodified, for gsm's own route.
+- `run_study()` also returns every table it wrote as it was in memory (`tables`), so the tests
+  can compare numbers before they become text.
+- `build_portfolio()` publishes the `ard` and `metrics` folders, with labels for the six tables.
+- The new tables carry no arm, so they read the same with treatment codes held or released.
+
+## How it was checked
+
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2244 passing, 0 failing,
+  0 skipped, in 41 and 44 seconds of wall time on two runs.
+- At both demo-301 snapshots, gsm's own route (Raw_AE and Raw_SUBJ through gsm.mapping 1.1.6's AE
+  and SUBJ mappings, then the unmodified kri0001.yaml, then gsm.core) and the ADaM route give
+  identical results: for all 150 sites, numerator, denominator, metric, score and flag are equal
+  with `expect_identical` and no tolerance, and so are the five tables whole (the input after
+  sorting by participant). Sites with no adverse event: 8 at 2024-06-30, 2 at 2024-12-31.
+- ARD_AE_COUNTS's adverse events and days on study equal the metric's input summed by site, for
+  every site at both snapshots.
+- A copy of the layers that starts from the adverse events, and so drops the sites with none, is
+  reported as a mismatch: at 2024-06-30, all 150 sites differ (8 missing, and every other score
+  moved, since the overall rate changed), and the ARD check fails too.
+- The test copy of `kri0001.yaml` has the sha256 recorded for gsm.kri 1.7.0.
+- A fresh run still gives the committed `lock.json`, byte for byte.
+- The run and the build were run and their output read: `demos/v0.4.0.md`.
+
 # study.portfolio 0.3.0
 
 demo-301's first SDTM and ADaM tables, made from its raw tables at each snapshot, written and

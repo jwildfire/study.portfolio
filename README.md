@@ -17,7 +17,8 @@ and how it was checked.
 ## Running locally
 
 A run needs R (4.1 or later), the R packages yaml, jsonlite, digest, workr, DBI and duckdb, and
-sim.data at the commit the study pins. `manifest.csv` names that commit and the package versions
+sim.data at the commit the study pins. demo-301's reporting layer also needs gsm.core (and the
+packages it imports, among them dplyr), and its tests need gsm.mapping. `manifest.csv` names that commit and the package versions
 the tests were run with.
 
 - sim.data is looked for in this order: an installed package, the folder named by the environment
@@ -41,7 +42,8 @@ the tests were run with.
     read by the build. `lock.json` stays the raw tables' lock only.
 - When the study's treatment codes are `held`, every treatment arm is written as `Blinded`: in
   the raw tables and in every SDTM and ADaM table made from them (ARM in SDTM_DM, ARM and TRT01P
-  in ADaM_ADSL and ADaM_ADAE). The later layers read the arm only after it is hidden. The
+  in ADaM_ADSL and ADaM_ADAE). The ARD and metric tables carry no arm. The later layers read
+  the arm only after it is hidden. The
   lock is taken before that, so it is the same held or released. `run_study("demo-301",
   treatment_codes = "released")` shows the arms.
 - What `Blinded` does and does not hide. It is a display rule for practicing a blinded review,
@@ -91,6 +93,30 @@ no reported adverse event term. Three values are worked out from what they do ho
 Because of the first, ADSL's days on study equal `timeonstudy` partly by construction today; the
 tests also check the end of study against the death and withdrawal dates sim.data records
 separately.
+
+## demo-301's adverse event counts and rate
+
+demo-301's reporting layer reads the ADaM datasets only.
+
+| Folder | Table | What it is | Rows |
+|---|---|---|---|
+| `4_reporting/4_1_ard` | ARD_AE_COUNTS | Adverse event counts by site | one per site with an enrolled participant, sites with no adverse event included |
+| `4_reporting/4_2_metrics` | Analysis_kri0001_Input | Adverse event rate (KRI 0001): input | one per enrolled participant |
+| | Analysis_kri0001_Transformed, _Analyzed, _Flagged, _Summary | Adverse event rate (KRI 0001): rate, score and flag | one per site |
+
+- ARD_AE_COUNTS is one SQL query, wide: one row per site, with the enrolled participants, the
+  adverse events (all, serious and treatment emergent) and the total days on study.
+- The rate is gsm's own key risk indicator 0001, from gsm.kri 1.7.0 (Gilead Sciences, Apache
+  License 2.0), copied with its NOTICE and changed only to read ADaM_ADSL (enrolled
+  participants) and ADaM_ADAE in place of gsm.mapping's mapped tables. gsm.core's functions do
+  the work; nothing here reimplements gsm's statistics.
+- The tests run gsm's own route on the same raw tables (gsm.mapping's AE and SUBJ mappings, then
+  the published kri0001.yaml, kept unmodified in `tests/fixtures/gsm.kri/`) and check that the
+  numerator, denominator, metric, score and flag are identical for every site at both snapshots,
+  with no tolerance. They also check that the ARD's counts and days equal the metric's input,
+  and that a route that drops the sites with no adverse event is caught.
+- Each folder's `README.md` lists the columns, and the metrics folder says how the tables are
+  named.
 
 ## Checking a study and building a portfolio
 

@@ -1,0 +1,15 @@
+{
+  "repository": "Gilead-Public/gsm.kri",
+  "url": "https://github.com/Gilead-Public/gsm.kri",
+  "version": "1.7.0",
+  "ref": "v1.7.0",
+  "commit": "470b1d8e79ffc9860f3d061204c7f05da7695c4e",
+  "path": "inst/workflow/2_metrics/kri0001.yaml",
+  "tree": "not recorded",
+  "license": "Apache License (>= 2)",
+  "copyright": "Gilead Sciences",
+  "modified": false,
+  "files": {
+    "kri0001.yaml": "a25e831f1c81283e8c0d54922dcdb2beb4a019e1bdb469dbc730f71368a1a33d"
+  }
+}

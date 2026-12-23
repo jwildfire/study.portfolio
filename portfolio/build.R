@@ -58,7 +58,13 @@ TABLE_LABELS <- c(
   Raw_SDRWORKLOAD = "Source data review workload", Raw_SITE = "Sites", Raw_STUDCOMP = "End of study",
   Raw_STUDY = "Study", Raw_SUBJ = "Participants", Raw_VISIT = "Visits", Raw_VS = "Vital signs",
   SDTM_DM = "Demographics", SDTM_DS = "Disposition", SDTM_EX = "Exposure", SDTM_AE = "Adverse events",
-  ADaM_ADSL = "Subject level analysis dataset", ADaM_ADAE = "Adverse event analysis dataset"
+  ADaM_ADSL = "Subject level analysis dataset", ADaM_ADAE = "Adverse event analysis dataset",
+  ARD_AE_COUNTS = "Adverse event counts by site",
+  Analysis_kri0001_Input = "Adverse event rate (KRI 0001): input by participant",
+  Analysis_kri0001_Transformed = "Adverse event rate (KRI 0001): rate by site",
+  Analysis_kri0001_Analyzed = "Adverse event rate (KRI 0001): score by site",
+  Analysis_kri0001_Flagged = "Adverse event rate (KRI 0001): flag by site",
+  Analysis_kri0001_Summary = "Adverse event rate (KRI 0001): summary by site"
 )
 
 #' Build one portfolio.

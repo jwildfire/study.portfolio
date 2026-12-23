@@ -1,0 +1,14 @@
+meta:
+  Type: Analysis
+  ID: kri0001_Summary
+  Priority: 1
+  Description: >-
+    gsm's adverse event rate (kri0001), Analysis_Summary: one row per site: numerator, denominator, metric, score and flag, flagged sites first.
+    Taken unchanged from the list Analysis_kri0001 makes. Priority 1 runs it
+    after kri0001.yaml. See README.md.
+steps:
+  - name: getElement
+    output: Analysis_kri0001_Summary
+    params:
+      object: Analysis_kri0001
+      name: Analysis_Summary

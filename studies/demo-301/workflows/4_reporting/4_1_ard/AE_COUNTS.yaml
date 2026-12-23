@@ -1,0 +1,40 @@
+meta:
+  Type: ARD
+  ID: AE_COUNTS
+  Description: >-
+    Adverse event counts by site. One row per site with at least one enrolled
+    participant, sites with no adverse events included, from ADaM_ADSL and
+    ADaM_ADAE only. See README.md for each column.
+steps:
+  - name: RunSQL
+    output: ARD_AE_COUNTS
+    params:
+      lData: lData
+      strQuery: |
+        WITH enrolled AS (
+          SELECT USUBJID, SITEID, STUDYDUR FROM ADaM_ADSL WHERE ENRLFL = 'Y'
+        ),
+        ae AS (
+          SELECT
+            USUBJID,
+            COUNT(*) AS n_ae,
+            SUM(CASE WHEN AESER = 'Y' THEN 1 ELSE 0 END) AS n_serious,
+            SUM(CASE WHEN TRTEMFL = 'Y' THEN 1 ELSE 0 END) AS n_te
+          FROM ADaM_ADAE
+          GROUP BY USUBJID
+        )
+        -- Starting from the enrolled participants and LEFT JOINing their
+        -- adverse events keeps every site with an enrolled participant,
+        -- including a site where no one has had an adverse event.
+        SELECT
+          e.SITEID,
+          CAST(COUNT(*) AS INTEGER) AS ENROLLED,
+          CAST(COUNT(ae.USUBJID) AS INTEGER) AS PARTICIPANTS_WITH_AE,
+          CAST(COALESCE(SUM(ae.n_ae), 0) AS INTEGER) AS AE_COUNT,
+          CAST(COALESCE(SUM(ae.n_serious), 0) AS INTEGER) AS SERIOUS_AE_COUNT,
+          CAST(COALESCE(SUM(ae.n_te), 0) AS INTEGER) AS TREATMENT_EMERGENT_AE_COUNT,
+          CAST(COALESCE(SUM(e.STUDYDUR), 0) AS INTEGER) AS DAYS_ON_STUDY
+        FROM enrolled e
+        LEFT JOIN ae ON ae.USUBJID = e.USUBJID
+        GROUP BY e.SITEID
+        ORDER BY e.SITEID

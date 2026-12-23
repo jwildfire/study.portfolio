@@ -1,0 +1,12 @@
+kri0001.yaml in this folder is an unmodified copy of inst/workflow/2_metrics/kri0001.yaml from
+gsm.kri (https://github.com/Gilead-Public/gsm.kri), version 1.7.0, tag v1.7.0, commit
+470b1d8e79ffc9860f3d061204c7f05da7695c4e. Copyright Gilead Sciences. gsm.kri's DESCRIPTION
+gives its license as "Apache License (>= 2)"; this copy is used under the Apache License,
+Version 2.0 (see LICENSE.md in the source repository, or the Apache License 2.0 text that
+ships with R, in its share/licenses folder).
+
+gsm.kri's NOTICE: none recorded.
+
+The tests run it, as it is, on gsm.mapping's AE and SUBJ mappings of the raw tables, and
+compare its results with the ADaM route in studies/demo-301/workflows/4_reporting/4_2_metrics/.
+A test checks that its sha256 is still the one in SOURCE.json.

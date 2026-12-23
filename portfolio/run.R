@@ -81,7 +81,9 @@ LAYER_FOLDERS <- data.frame(
 #' @param root The folder holding studies/ (the repository's top folder).
 #' @param quiet When TRUE, print nothing.
 #' @return Invisibly, a list: the run folder, the lock, the treatment codes,
-#'   and whether the lock matches the study's committed lock.json.
+#'   whether the lock matches the study's committed lock.json, and `tables`:
+#'   every table written, as it was in memory before it became CSV, by
+#'   snapshot and then by name.
 run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfolio_root, quiet = FALSE) {
   say <- function(...) if (!quiet) cat(..., sep = "")
   study_dir <- file.path(root, "studies", id)
@@ -221,7 +223,10 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
   say(if (is.na(matches)) sprintf("There is no studies/%s/lock.json to compare with.\n", id)
       else if (matches) sprintf("lock.json matches studies/%s/lock.json.\n", id)
       else sprintf("lock.json DIFFERS from studies/%s/lock.json.\n", id))
-  invisible(list(path = dest, lock = lock, treatment_codes = codes, matches_committed_lock = matches))
+  tables <- list()
+  for (w in written) tables[[w$snapshot]][[w$table]] <- w$data
+  invisible(list(path = dest, lock = lock, treatment_codes = codes, matches_committed_lock = matches,
+                 tables = tables))
 }
 
 # STOPGAP, to be removed when sim.data gains its own reader of study.yaml

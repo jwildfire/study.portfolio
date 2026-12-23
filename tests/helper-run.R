@@ -54,3 +54,23 @@ read_written <- function(run_path, snapshot, folder, table) {
   utils::read.csv(file.path(run_path, "snapshots", snapshot, folder, paste0(table, ".csv")),
                   colClasses = "character", na.strings = "", check.names = FALSE)
 }
+
+# One full run of demo-301 into a temporary folder, made once and shared by
+# every test file that needs it.
+demo_run <- local({
+  cache <- NULL
+  function() {
+    if (is.null(cache)) {
+      out <- tempfile("runs-")
+      t0 <- Sys.time()
+      r <- run_study("demo-301", out = out, quiet = TRUE)
+      r$seconds <- as.numeric(Sys.time() - t0, units = "secs")
+      r$out <- out
+      cache <<- r
+    }
+    cache
+  }
+})
+
+# The five tables demo-301's adverse event rate metric writes.
+KRI_TABLES <- paste0("Analysis_kri0001_", c("Input", "Transformed", "Analyzed", "Flagged", "Summary"))
