@@ -1,0 +1,10 @@
+meta:
+  Type: ADaM
+  ID: ADSL
+  Description: A trivial ADaM step. Reads SDTM_DM, made by the call before this one.
+steps:
+  - name: workr::RunQuery
+    output: ADaM_ADSL
+    params:
+      df: SDTM_DM
+      strQuery: "SELECT USUBJID, SITEID, 'Y' AS ENRLFL FROM df ORDER BY USUBJID"

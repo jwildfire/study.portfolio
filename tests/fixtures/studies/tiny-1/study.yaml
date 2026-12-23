@@ -1,0 +1,34 @@
+# SIMULATED DATA. A tiny study for the tests: small enough to run in a few
+# seconds. Its run uses demo-301's copy of sim.data's workflows, which the
+# tests put beside it.
+
+format: study.portfolio/study/1
+id: tiny-1
+origin: simulated
+seed: 7
+
+study:
+  title: "TINY-1 — Test Study"
+  phase: Phase 2
+  description: A tiny simulated study used only by the tests.
+
+protocol:
+  study_id: tiny-1
+  visit_gap_days: 28
+
+conduct:
+  n_participants: 40
+  n_sites: 4
+  start_dt: 2024-01-01
+  months: 6
+  enroll_months: 3
+  screen_fail_rate: 0.2
+
+findings:
+  ie_violation_rate: 0.05
+
+build:
+  snapshots: [2024-03-31, 2024-06-30]
+  packages:
+    sim.data: 0db809af251fed9df54650badfb7067b71928425
+  treatment_codes: held

@@ -7,16 +7,27 @@
 # and writes:
 #   build/<id>/portfolio.json      the index (format study.portfolio/portfolio/1):
 #                                  the portfolio, each study's id, title,
-#                                  origin and phase, and the commit it was
-#                                  built from
+#                                  origin and phase, whether a run of it was
+#                                  published and at which snapshots, and the
+#                                  commit it was built from
 #   build/<id>/studies/<study>/    a copy of each study's folder
+#
+# When a study has been run (runs/<study>/ exists, made by run_study()), the
+# build also publishes the run:
+#   build/<id>/studies/<study>/snapshots/<date>/<folder>/<Table>.csv
+#   build/<id>/studies/<study>/index.json   (format study.portfolio/index/1)
+# The run must have been made with the study's own treatment_codes setting,
+# and its lock.json must equal the study's committed lock.json when there is
+# one. index.json lists, oldest snapshot first, each layer folder that has
+# tables, and for each table its rows, column names, bytes and the sha256 of
+# the file as published.
 #
 # The build stops, writing nothing, if the portfolio file is wrong, a listed
 # study is missing, or a study fails the check. A portfolio only picks and
 # orders studies; every study fact comes from the study's own study.yaml.
 #
-# Run it from the repository's top folder. Needs yaml and jsonlite, and git
-# for the commit.
+# Run it from the repository's top folder. Needs yaml, jsonlite and digest,
+# and git for the commit.
 
 local({
   here <- NULL
@@ -28,19 +39,35 @@ local({
     }
   }
   if (is.null(here)) here <- normalizePath("portfolio", mustWork = FALSE)
-  source(file.path(dirname(here), "schema", "check.R"), local = globalenv())
+  source(file.path(here, "run.R"), local = globalenv())
   assign(".portfolio_root", dirname(here), envir = globalenv())
 })
 
 PORTFOLIO_FORMAT <- "study.portfolio/portfolio/1"
+INDEX_FORMAT <- "study.portfolio/index/1"
+
+# Short labels for the raw tables sim.data makes. A table with no label here
+# is labeled with its own name.
+TABLE_LABELS <- c(
+  Raw_AE = "Adverse events", Raw_AntiCancer = "Anti-cancer therapy", Raw_Baseline = "Baseline",
+  Raw_BURDEN = "Investigator protocol load", Raw_ConMeds = "Concomitant medications", Raw_Consents = "Consents",
+  Raw_DATACHG = "Data point changes", Raw_DATAENT = "Form data entry", Raw_Death = "Deaths",
+  Raw_ENROLL = "Enrollment", Raw_IE = "Inclusion and exclusion criteria", Raw_LB = "Laboratory results",
+  Raw_OverallResponse = "Overall response", Raw_PD = "Protocol deviations", Raw_PK = "Pharmacokinetics",
+  Raw_QUERY = "Queries", Raw_Randomization = "Randomization", Raw_SDRGCOMP = "End of treatment",
+  Raw_SDRWORKLOAD = "Source data review workload", Raw_SITE = "Sites", Raw_STUDCOMP = "End of study",
+  Raw_STUDY = "Study", Raw_SUBJ = "Participants", Raw_VISIT = "Visits", Raw_VS = "Vital signs"
+)
 
 #' Build one portfolio.
 #'
 #' @param id The portfolio's id: the name of portfolio/<id>.yaml.
 #' @param out The folder to write into. build/<id>/ inside it is replaced.
 #' @param root The repository's top folder.
+#' @param runs The folder run_study() wrote into. A study with a folder there
+#'   has its run published.
 #' @return Invisibly, the path of the portfolio.json written.
-build_portfolio <- function(id, out = "build", root = .portfolio_root) {
+build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "runs") {
   file <- file.path(root, "portfolio", paste0(id, ".yaml"))
   if (!file.exists(file)) {
     stop(sprintf("There is no portfolio called `%s`: portfolio/%s.yaml does not exist.", id, id), call. = FALSE)
@@ -68,6 +95,14 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root) {
     }
     studies[[sid]] <- read_study_yaml(path)
   }
+  published <- list()
+  for (sid in names(studies)) {
+    run_dir <- file.path(runs, sid)
+    if (!dir.exists(run_dir)) next
+    r <- tryCatch(read_published_run(run_dir, studies[[sid]], file.path(root, "studies", sid)),
+                  error = function(e) conditionMessage(e))
+    if (is.character(r)) failures <- c(failures, r) else published[[sid]] <- r
+  }
   if (length(failures)) {
     stop(paste0("The build stopped; nothing was written.", paste0("\n- ", failures, collapse = "")), call. = FALSE)
   }
@@ -85,7 +120,11 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root) {
         title = s$study$title,
         origin = s$origin,
         phase = s$study$phase,
-        path = file.path("studies", sid)
+        path = file.path("studies", sid),
+        run = list(
+          published = !is.null(published[[sid]]),
+          snapshots = as.list(published[[sid]]$snapshots %||% character())
+        )
       )
       entry[!vapply(entry, is.null, logical(1))]
     }))
@@ -97,11 +136,89 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root) {
   dir.create(file.path(dest, "studies"), recursive = TRUE)
   for (sid in ids) {
     file.copy(file.path(root, "studies", sid), file.path(dest, "studies"), recursive = TRUE)
+    if (!is.null(published[[sid]])) {
+      publish_run(published[[sid]], studies[[sid]], file.path(dest, "studies", sid))
+    }
   }
   json <- file.path(dest, "portfolio.json")
   jsonlite::write_json(index, json, auto_unbox = TRUE, pretty = TRUE)
   message(sprintf("Built %s: %d %s.", json, length(ids), if (length(ids) == 1) "study" else "studies"))
   invisible(json)
+}
+
+# Reads and checks runs/<study>/ before anything is written.
+read_published_run <- function(run_dir, doc, study_dir) {
+  sid <- doc$id
+  rj <- file.path(run_dir, "run.json")
+  if (!file.exists(rj)) {
+    stop(sprintf("runs/%s has no run.json; run the study again with run_study(\"%s\").", sid, sid), call. = FALSE)
+  }
+  run <- jsonlite::read_json(rj)
+  if (!identical(run$format, RUN_FORMAT) || !identical(run$study_id, sid)) {
+    stop(sprintf("runs/%s/run.json is not a run of `%s` in the format this build reads.", sid, sid), call. = FALSE)
+  }
+  want <- doc$build$treatment_codes
+  if (!identical(run$treatment_codes, want)) {
+    stop(sprintf("The run in runs/%s was made with treatment codes %s, but study.yaml says %s. Run it again before building.",
+                 sid, run$treatment_codes, want), call. = FALSE)
+  }
+  committed <- file.path(study_dir, "lock.json")
+  if (file.exists(committed) && !identical(read_bytes(committed), read_bytes(file.path(run_dir, "lock.json")))) {
+    stop(sprintf("runs/%s/lock.json differs from studies/%s/lock.json: the run is not the study's pinned run.", sid, sid), call. = FALSE)
+  }
+  for (t in run$tables) {
+    f <- file.path(run_dir, "snapshots", t$snapshot, t$folder, t$file)
+    if (!file.exists(f)) stop(sprintf("runs/%s is missing %s.", sid, file.path("snapshots", t$snapshot, t$folder, t$file)), call. = FALSE)
+  }
+  list(dir = run_dir, run = run, snapshots = sort(unique(vapply(run$tables, `[[`, character(1), "snapshot"))))
+}
+
+# Copies a run's tables into the built study and writes its index.json.
+publish_run <- function(pub, doc, dest) {
+  run <- pub$run
+  snapshots <- list()
+  for (d in pub$snapshots) {
+    folders <- list()
+    for (i in seq_len(nrow(LAYER_FOLDERS))) {
+      lf <- LAYER_FOLDERS[i, ]
+      tabs <- Filter(function(t) t$snapshot == d && t$folder == lf$path, run$tables)
+      if (!length(tabs)) next
+      tabs <- tabs[order(vapply(tabs, `[[`, character(1), "table"), method = "radix")]
+      entries <- list()
+      for (t in tabs) {
+        to <- file.path(dest, "snapshots", d, lf$path, paste0(t$table, ".csv"))
+        dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
+        file.copy(file.path(pub$dir, "snapshots", d, t$folder, t$file), to)
+        e <- list(
+          id = t$table,
+          file = paste0(t$table, ".csv"),
+          label = if (t$table %in% names(TABLE_LABELS)) TABLE_LABELS[[t$table]] else t$table,
+          rows = t$rows,
+          columns = as.list(unlist(t$columns)),
+          bytes = file.size(to),
+          sha256 = sha256_file(to)
+        )
+        if (!is.null(t$source_id) && !identical(t$source_id, t$table)) e$source_id <- t$source_id
+        entries[[length(entries) + 1]] <- e
+      }
+      folders[[length(folders) + 1]] <- list(id = lf$id, path = lf$path, label = lf$label, tables = entries)
+    }
+    snapshots[[length(snapshots) + 1]] <- list(date = d, folders = folders)
+  }
+  note <- if (identical(run$treatment_codes, "held")) {
+    "Simulated with sim.data from the study's seed; treatment arms are shown as Blinded because the study's treatment codes are held."
+  } else {
+    "Simulated with sim.data from the study's seed; treatment codes are released, so treatment arms are shown."
+  }
+  index <- list(
+    format = INDEX_FORMAT,
+    study_id = doc$id,
+    name = doc$study$title,
+    source = list(note = note),
+    snapshots = snapshots
+  )
+  write_text(json_text(index), file.path(dest, "index.json"))
+  invisible(file.path(dest, "index.json"))
 }
 
 portfolio_problems <- function(pf, id) {

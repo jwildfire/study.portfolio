@@ -1,0 +1,10 @@
+meta:
+  Type: SDTM
+  ID: DM
+  Description: A trivial SDTM step for the nesting test. Reads the raw subject table.
+steps:
+  - name: workr::RunQuery
+    output: SDTM_DM
+    params:
+      df: Raw_SUBJ
+      strQuery: "SELECT subjid AS USUBJID, invid AS SITEID FROM df ORDER BY subjid"

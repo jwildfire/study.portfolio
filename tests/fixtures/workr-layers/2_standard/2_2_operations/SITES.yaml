@@ -1,0 +1,10 @@
+meta:
+  Type: Operations
+  ID: SITES
+  Description: A trivial operations step. Reads SDTM_DM, made by the phase before it in the same call.
+steps:
+  - name: workr::RunQuery
+    output: Operations_SITES
+    params:
+      df: SDTM_DM
+      strQuery: "SELECT SITEID, count(*) AS N FROM df GROUP BY SITEID ORDER BY SITEID"
