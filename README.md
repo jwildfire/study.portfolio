@@ -40,6 +40,10 @@ the tests were run with.
 - When the study's treatment codes are `held`, every treatment arm is written as `Blinded`. The
   lock is taken before that, so it is the same held or released. `run_study("demo-301",
   treatment_codes = "released")` shows the arms.
+- What `Blinded` does and does not hide. It is a display rule for practicing a blinded review,
+  not real blinding. The study's seed is public, the copied sim.data files under
+  `workflows/1_raw/` name the arms in their SQL, and anyone can run sim.data again from the seed
+  and see each participant's arm. Do not treat a held study as concealing anything.
 - A study runs sim.data's workflows from its own copy, `studies/<id>/workflows/1_raw/`, made
   unchanged from sim.data at the pinned commit. Its `SOURCE.json` lists the repository, commit,
   git tree hash, license and a sha256 per file; the run checks the copy against it first.

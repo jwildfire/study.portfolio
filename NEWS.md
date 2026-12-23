@@ -22,6 +22,8 @@ and published by the build.
   - With treatment codes held, `Raw_Randomization.arm`, sim.data's only arm column, becomes
     `Blinded`. The run then looks for every real arm value in everything it would write and
     stops, writing nothing, if one is left.
+  - `Blinded` is a display rule for practice, not real blinding: the seed is public, the copied
+    `1_raw` files name the arms, and anyone can run sim.data again and see them.
   - `run_layers()` runs layers 2 to 5 through workr, one `RunProject()` call per layer folder, and
     stops when two workflows would make a result with the same name (workr alone keeps the
     later one).
