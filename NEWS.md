@@ -21,11 +21,15 @@ published beside them.
   stops if a copied table does not match its sha256 in `run.json`.
 - With codes held, ARM and TRT01P read `Blinded` in every SDTM and ADaM table too. This is still
   a display rule for practice, not real blinding: the seed is public and the arms can be recovered.
+- Sequence numbers (DSSEQ, AESEQ, and AESEQ in ADaM_ADAE) are stable across snapshots: a record
+  keeps its number at every later snapshot. Rows are numbered in the order they were entered,
+  then by date (and, in SDTM_DS, by kind of event), so a record that arrives late is numbered
+  after every record already there. The tests compare the two snapshots record by record.
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2066 passing, 0 failing,
-  0 skipped, in 40 to 72 seconds of wall time on two runs (a demo-301 run takes 16 to 40 seconds).
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2095 passing, 0 failing,
+  0 skipped.
 - At both demo-301 snapshots: SDTM_DM has one row per `Raw_SUBJ` row (everyone screened, the
   same people as in `Raw_IE`); ADSL's days on study equal `timeonstudy` for every enrolled
   participant, and its end of study equals every `Raw_Death` and `Raw_Consents` date; ADAE has

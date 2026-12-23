@@ -47,8 +47,15 @@ One row per event, from four tables.
 | End of treatment | `Raw_SDRGCOMP` | `COMPLETED` when `sdrgyn` is `Y`, else `Raw_SUBJ.drv_premature_discontinuation_reason` in capitals | DISPOSITION EVENT, STUDY TREATMENT | SWAP 2 |
 | End of study | `Raw_STUDCOMP` | `COMPLETED` when `compyn` is `Y`, else `compreas` in capitals (`Withdrew Consent` becomes `WITHDRAWAL BY SUBJECT`) | DISPOSITION EVENT, STUDY PARTICIPATION | SWAP 1 |
 
-DSSPID is the raw row's `event_id`; DSSEQ numbers each participant's rows by date. When sim.data
-gives no reason for an early end of treatment, DSTERM is `NOT COMPLETED` and DSDECOD is empty.
+DSSPID is the raw row's `event_id`. When sim.data gives no reason for an early end of treatment,
+DSTERM is `NOT COMPLETED` and DSDECOD is empty.
+
+DSSEQ numbers each participant's rows, and a row keeps its number at every later snapshot (see
+Sequence numbers below). Rows are numbered in the order they were entered (the raw row's
+`entered_dt`), then by DSSTDTC, then by kind of event (screen failure, randomization, end of
+treatment, end of study), then by DSSPID. Numbering by date alone, or by date and kind, is not
+enough: sim.data sometimes enters an end of study row a few days before the randomization row it
+follows, so a row arriving later can sort ahead of one already numbered.
 
 The rule the tests check: one end of study row per `Raw_STUDCOMP` row and one end of treatment
 row per `Raw_SDRGCOMP` row, and no participant has two disposition events of the same kind.
@@ -78,7 +85,7 @@ One row per `Raw_AE` row.
 
 | Column | From |
 |---|---|
-| AESEQ, AESPID | numbered by start date within participant; `Raw_AE.event_id` |
+| AESEQ, AESPID | numbered within participant in the order events were entered (`entered_dt`), then by start date and `event_id` (see Sequence numbers below); `Raw_AE.event_id` |
 | AETERM | the coded preferred term `mdrpt_nsv` (SWAP 3) |
 | AEDECOD, AEBODSYS | `mdrpt_nsv`, `mdrsoc_nsv` |
 | AESER, AEREL | `aeser`, `aerel` |
@@ -92,6 +99,25 @@ One row per `Raw_AE` row.
 Left out: AESEV (sim.data grades toxicity, kept as AETOXGR); AEACN; the seriousness criteria
 (AESHOSP and the like); AELLT, AEHLT and the MedDRA codes (only the preferred term and the
 system organ class are recorded); AESTDY and AEENDY (in ADaM_ADAE as ASTDY and AENDY).
+
+## Sequence numbers
+
+DSSEQ and AESEQ never change once a record has one: the record has the same number at every
+later snapshot.
+
+- Why entry date first. A snapshot holds exactly the raw rows entered on or before its date, and
+  a row's `entered_dt` never changes from one snapshot to the next. So every row that arrives
+  after a snapshot has a later `entered_dt` than every row already in it, and is numbered after
+  all of them. The rows already there keep their order between themselves.
+- Why not start date first. Adverse events are often reported days or weeks after they start.
+  At demo-301's 2024-12-31 snapshot, 51 events that started on or before 2024-06-30 were reported
+  after it. Numbered by start date, such an event takes an earlier number and pushes the others
+  down. The event id alone does not follow the order events arrive in either.
+- How it was checked. demo-301 was run at 50 snapshot dates (weekly through 2024, plus the
+  study's own two) and every record's number compared with the snapshot before. Numbered by date
+  and record id, 24 disposition rows and 8 adverse events moved at some snapshot; by date and
+  kind of event, 3 disposition rows still moved; numbered by entry date first, none moved. The
+  tests compare the study's two snapshots on every run.
 
 ## SWAP at sim.data 0.4.0
 

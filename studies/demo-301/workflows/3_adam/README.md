@@ -40,7 +40,8 @@ PPROTFL (no analysis set rules are defined yet), BRTHDT, LSTALVDT, DTHCAUS.
 ## ADaM_ADAE: adverse events
 
 One row per SDTM_AE row of an enrolled participant (in demo-301 every participant with an adverse
-event is enrolled). The key is USUBJID and AESPID.
+event is enrolled). The key is USUBJID and AESPID. AESEQ is SDTM_AE's, unchanged, so an event
+keeps its number at every later snapshot here too.
 
 | Column | From |
 |---|---|

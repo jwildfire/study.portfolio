@@ -14,7 +14,17 @@ steps:
           a.studyid AS STUDYID,
           'AE' AS DOMAIN,
           a.studyid || '-' || a.subjid AS USUBJID,
-          CAST(row_number() OVER (PARTITION BY a.subjid ORDER BY a.aest_dt, a.event_id) AS INTEGER) AS AESEQ,
+          -- AESEQ never changes once an event has it. Events are numbered in
+          -- the order they were entered (Raw_AE.entered_dt), then by start date
+          -- and event id. A snapshot holds exactly the events entered on or
+          -- before its date, and an event's entered_dt never changes, so an
+          -- event reported late is always numbered after every event already
+          -- there. Numbering by start date first is not enough: an event that
+          -- started earlier but is reported later would take an earlier number
+          -- and push the others down. The event id alone does not follow the
+          -- order events arrive in either.
+          CAST(row_number() OVER (PARTITION BY a.subjid
+                                  ORDER BY a.entered_dt, a.aest_dt, a.event_id) AS INTEGER) AS AESEQ,
           a.event_id AS AESPID,
           -- SWAP at sim.data 0.4.0: AETERM becomes Raw_AE.aeterm, the reported term.
           -- Today: the coded preferred term, the only term the raw table holds.
