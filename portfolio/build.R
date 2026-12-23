@@ -152,7 +152,7 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "r
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   tmp <- tempfile(paste0(".", id, "-new-"), tmpdir = out)
   old <- tempfile(paste0(".", id, "-old-"), tmpdir = out)
-  on.exit(unlink(c(tmp, old), recursive = TRUE), add = TRUE)
+  on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
   if (!dir.create(file.path(tmp, "studies"), recursive = TRUE)) {
     stop(sprintf("The build could not make a folder in %s; the earlier build is unchanged.", out), call. = FALSE)
   }
@@ -167,9 +167,15 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "r
     stop(sprintf("The build could not move the earlier %s aside; it is unchanged.", dest), call. = FALSE)
   }
   if (!file.rename(tmp, dest)) {
-    if (dir.exists(old)) file.rename(old, dest)
+    # The earlier build is put back. If that fails too it is kept where it
+    # was moved to, never removed.
+    if (dir.exists(old) && !file.rename(old, dest)) {
+      stop(sprintf("The build could not move the new build into %s; the earlier build is kept at %s.", dest, old), call. = FALSE)
+    }
     stop(sprintf("The build could not move the new build into %s; the earlier build is unchanged.", dest), call. = FALSE)
   }
+  # The earlier build goes only now, with the new one in place.
+  unlink(old, recursive = TRUE)
   json <- file.path(dest, "portfolio.json")
   message(sprintf("Built %s: %d %s.", json, length(ids), if (length(ids) == 1) "study" else "studies"))
   invisible(json)
