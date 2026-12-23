@@ -82,7 +82,7 @@ test_that("RunSQL joins the tables a query names and refuses a query that names 
   expect_error(RunSQL(ld, "SELECT 1 FROM C"), "names none of the tables")
 })
 
-test_that("RunSQL cannot read a file, write one or turn external access back on", {
+test_that("RunSQL cannot read a file or write one, and has external access off", {
   f <- local_temp(fileext = ".csv")
   writeLines(c("k,z", "1,secret"), f)
   ld <- list(A = data.frame(k = 1:2))

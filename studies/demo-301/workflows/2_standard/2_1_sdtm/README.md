@@ -128,16 +128,15 @@ later snapshot.
   At demo-301's 2024-12-31 snapshot, 51 events that started on or before 2024-06-30 were reported
   after it. Numbered by start date, such an event takes an earlier number and pushes the others
   down. The event id alone does not follow the order events arrive in either.
-- How it was checked. When the ordering was changed, demo-301 was run at 50 weekly snapshot
-  dates through 2024, plus the study's own two, and every record's number compared with the
-  snapshot before. The figures here come from that run. Numbered by date and record id, 24
-  disposition rows and 8 adverse events moved at some snapshot; by date and kind of event, 3
-  disposition rows still moved; numbered by entry date first, none moved. The tests compare the
-  study's two snapshots on every run.
-- At demo-301's two published snapshots, the old adverse event ordering (start date, then event
-  id) moves no event, and the old disposition ordering (date, then record id) moves one row. So
-  for adverse events the entry date ordering is a safeguard there rather than a fix: it keeps
-  numbers fixed at snapshots the study may add later.
+- How it is checked. The tests compare every record's number at demo-301's two published
+  snapshots on every run. With entry date first, no record's number moves. They also run the
+  earlier orderings on the same raw tables: numbered by date and then record id, one disposition
+  row moves; numbered by start date and then event id, no adverse event moves.
+- So for adverse events at these two snapshots the entry date ordering is a safeguard rather
+  than a fix: it keeps numbers fixed at snapshots the study may add later. When the ordering was
+  changed it was also tried on a longer series of weekly snapshots, where the earlier orderings
+  moved more records and entry date first moved none; that run is not kept here, so no figure
+  from it is given.
 
 ## SWAP at sim.data 0.4.0
 

@@ -285,7 +285,7 @@ test_that("every DS and AE record keeps its sequence number from one snapshot to
   }
 })
 
-test_that("the sequence number check catches numbering by date, which moves a DS row", {
+test_that("the sequence number check catches numbering by date, which moves one DS row", {
   skip_without_sim_data()
   r <- demo_run()
   sql <- workflow_sql(file.path(repo_root, "studies", "demo-301", "workflows", "2_standard", "2_1_sdtm", "DS.yaml"))
@@ -301,7 +301,26 @@ test_that("the sequence number check catches numbering by date, which moves a DS
   for (i in seq_along(DEMO_DATES)) {
     expect_equal(as.character(new[[i]]$DSSEQ), read_written(r$path, DEMO_DATES[[i]], SDTM, "SDTM_DS")$DSSEQ)
   }
+  # Exactly one row, as the SDTM README says.
   moved <- seq_moved(old[[1]], old[[2]], "DSSPID", "DSSEQ")
-  expect_gt(length(moved), 0)
+  expect_length(moved, 1)
   expect_identical(seq_moved(new[[1]], new[[2]], "DSSPID", "DSSEQ"), character())
+})
+
+test_that("numbering adverse events by start date moves none at these two snapshots", {
+  skip_without_sim_data()
+  r <- demo_run()
+  sql <- workflow_sql(file.path(repo_root, "studies", "demo-301", "workflows", "2_standard", "2_1_sdtm", "AE.yaml"))
+  # The ordering AE used before sequence numbers were made stable.
+  by_start <- sub("ORDER BY a.entered_dt, a.aest_dt, a.event_id", "ORDER BY a.aest_dt, a.event_id", sql, fixed = TRUE)
+  expect_false(identical(by_start, sql))
+  raw <- lapply(DEMO_DATES, function(d) read_raw_tables(r$path, d, "Raw_AE"))
+  old <- lapply(raw, RunSQL, strQuery = by_start)
+  new <- lapply(raw, RunSQL, strQuery = sql)
+  for (i in seq_along(DEMO_DATES)) {
+    expect_equal(as.character(new[[i]]$AESEQ), read_written(r$path, DEMO_DATES[[i]], SDTM, "SDTM_AE")$AESEQ)
+  }
+  # None, as the SDTM README says: here the entry date ordering is a safeguard.
+  expect_identical(seq_moved(old[[1]], old[[2]], "AESPID", "AESEQ"), character())
+  expect_identical(seq_moved(new[[1]], new[[2]], "AESPID", "AESEQ"), character())
 })

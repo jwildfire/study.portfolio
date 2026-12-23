@@ -51,8 +51,9 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
   `note`, with no empty `commit` or `dirty`.
 - study.yaml's `phase` stays optional, but may not be empty.
 - The SDTM README says that at demo-301's two published snapshots the old adverse event ordering
-  moves no event and the old disposition ordering moves one row, and that the 50-snapshot figures
-  come from the run made when the ordering was changed.
+  moves no event and the old disposition ordering moves one row. It gives no figure from the
+  longer run made when the ordering was changed, since that run is not kept. Tests hold both
+  counts.
 - A test of `RunSQL()` reads the external access setting inside the query, so it fails if the
   setting is no longer switched off. Tests remove the files they write under R's temporary
   folder when they end.
@@ -64,7 +65,7 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2396 passing, 0 failing,
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2401 passing, 0 failing,
   0 skipped.
 - At both demo-301 snapshots, gsm's own route (Raw_AE and Raw_SUBJ through gsm.mapping 1.1.6's AE
   and SUBJ mappings, then the unmodified kri0001.yaml, then gsm.core) and the ADaM route give
