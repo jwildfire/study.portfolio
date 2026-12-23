@@ -23,7 +23,8 @@
 # the file as published.
 #
 # The build stops, writing nothing, if the portfolio file is wrong, a listed
-# study is missing, or a study fails the check. A portfolio only picks and
+# study is missing, a study fails the check, or a run's table is missing, has
+# no sha256 in run.json or does not match it. A portfolio only picks and
 # orders studies; every study fact comes from the study's own study.yaml.
 #
 # Run it from the repository's top folder. Needs yaml, jsonlite and digest,
@@ -174,9 +175,20 @@ read_published_run <- function(run_dir, doc, study_dir) {
   if (file.exists(committed) && !identical(read_bytes(committed), read_bytes(file.path(run_dir, "lock.json")))) {
     stop(sprintf("runs/%s/lock.json differs from studies/%s/lock.json: the run is not the study's pinned run.", sid, sid), call. = FALSE)
   }
+  # Every table is checked against run.json here, before build/<id> is
+  # touched, so a changed or unlisted file stops the build with the last
+  # build still in place.
   for (t in run$tables) {
-    f <- file.path(run_dir, "snapshots", t$snapshot, t$folder, t$file)
-    if (!file.exists(f)) stop(sprintf("runs/%s is missing %s.", sid, file.path("snapshots", t$snapshot, t$folder, t$file)), call. = FALSE)
+    rel <- file.path("snapshots", t$snapshot, t$folder, t$file)
+    f <- file.path(run_dir, rel)
+    if (!file.exists(f)) stop(sprintf("runs/%s is missing %s.", sid, rel), call. = FALSE)
+    if (is.null(t$sha256)) {
+      stop(sprintf("runs/%s/run.json has no sha256 for %s, so the file cannot be checked. Run the study again.", sid, rel),
+           call. = FALSE)
+    }
+    if (!identical(sha256_file(f), t$sha256)) {
+      stop(sprintf("runs/%s/%s does not match the sha256 in run.json. Run the study again.", sid, rel), call. = FALSE)
+    }
   }
   list(dir = run_dir, run = run, snapshots = sort(unique(vapply(run$tables, `[[`, character(1), "snapshot"))))
 }
@@ -198,7 +210,9 @@ publish_run <- function(pub, doc, dest) {
         dir.create(dirname(to), recursive = TRUE, showWarnings = FALSE)
         file.copy(file.path(pub$dir, "snapshots", d, t$folder, t$file), to)
         sha <- sha256_file(to)
-        if (!is.null(t$sha256) && !identical(sha, t$sha256)) {
+        # Checked once more after the copy; read_published_run() has already
+        # checked the file in the run.
+        if (!identical(sha, t$sha256)) {
           stop(sprintf("%s at %s does not match the sha256 in run.json. Run the study again.", t$table, d), call. = FALSE)
         }
         e <- list(

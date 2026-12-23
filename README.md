@@ -38,6 +38,8 @@ the tests were run with.
     the same file byte for byte. The study's own copy is committed at `studies/<id>/lock.json`,
     and the run says whether it matches;
   - `snapshots/<date>/<folder>/<Table>.csv`: each later layer's tables, in the same plain CSV;
+    a number with decimals (the metric's rates and scores) is written to 15 significant digits,
+    so the files are for display and do not reproduce the doubles in memory exactly;
   - `run.json`: every table written, raw and later layers, with its rows, columns and sha256,
     read by the build. `lock.json` stays the raw tables' lock only.
 - When the study's treatment codes are `held`, every treatment arm is written as `Blinded`: in
@@ -79,8 +81,11 @@ severity (sim.data grades toxicity instead), and no analysis set rules beyond th
 
 ### SWAP at sim.data 0.4.0
 
-The snapshot tables of sim.data 0db809a hold no end of study date, no end of treatment date and
-no reported adverse event term. Three values are worked out from what they do hold, each marked
+The snapshot tables of sim.data 0db809a hold no end of study date and no reported adverse event
+term. They hold an end of treatment date only for participants who stopped early:
+`Raw_SUBJ.drv_treatment_discontinuation_dt`, which at demo-301's 2024-12-31 snapshot equals
+`Raw_SDRGCOMP.phase` for all 77 early discontinuations; there is none for a participant who
+completed treatment. Three values are worked out from what the tables hold, each marked
 `SWAP at sim.data 0.4.0:` in its SQL:
 
 1. End of study: `Raw_SUBJ.enrolldt + timeonstudy`, for participants with a `Raw_STUDCOMP` row.
@@ -107,7 +112,7 @@ demo-301's reporting layer reads the ADaM datasets only.
 - ARD_AE_COUNTS is one SQL query, wide: one row per site, with the enrolled participants, the
   adverse events (all, serious and treatment emergent) and the total days on study.
 - The rate is gsm's own key risk indicator 0001, from gsm.kri 1.7.0 (Gilead Sciences, Apache
-  License 2.0), copied with its NOTICE and changed only to read ADaM_ADSL (enrolled
+  License 2.0), copied with a NOTICE that lists the changes, and changed only to read ADaM_ADSL (enrolled
   participants) and ADaM_ADAE in place of gsm.mapping's mapped tables. gsm.core's functions do
   the work; nothing here reimplements gsm's statistics.
 - The tests run gsm's own route on the same raw tables (gsm.mapping's AE and SUBJ mappings, then

@@ -176,6 +176,30 @@ test_that("ADAE has exactly the Raw_AE rows of enrolled participants, by key", {
   }
 })
 
+test_that("ADAE study days, worked out again from the written file, have no day 0", {
+  skip_without_sim_data()
+  r <- demo_run()
+  study_day <- function(x, from) {
+    n <- as.integer(as.Date(x) - as.Date(from))
+    ifelse(is.na(n), NA_integer_, ifelse(n >= 0, n + 1L, n))
+  }
+  for (d in DEMO_DATES) {
+    adae <- read_written(r$path, d, ADAM, "ADaM_ADAE")
+    for (p in list(c("ASTDY", "ASTDT"), c("AENDY", "AENDT"))) {
+      got <- as.integer(adae[[p[[1]]]])
+      want <- study_day(adae[[p[[2]]]], adae$TRTSDT)
+      expect_identical(got, want, info = paste(d, p[[1]]))
+      expect_false(any(got %in% 0L), info = paste(d, p[[1]]))
+    }
+    # Events that start on the day of first dose are day 1, the case that
+    # tells "plus one" from "no day 0". demo-301 has no event before first
+    # dose for a dosed participant, so the negative side is not exercised here.
+    s <- as.integer(adae$ASTDY)
+    expect_gt(sum(s %in% 1L), 0)
+    expect_true(all(is.na(s) == (is.na(adae$TRTSDT) | is.na(adae$ASTDT))))
+  }
+})
+
 test_that("EX has one row per dosed participant, and its span is Raw_SUBJ timeontreatment", {
   skip_without_sim_data()
   r <- demo_run()

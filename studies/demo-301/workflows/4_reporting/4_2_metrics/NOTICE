@@ -5,7 +5,10 @@ gives its license as "Apache License (>= 2)"; this copy is used under the Apache
 Version 2.0 (see LICENSE.md in the source repository, or the Apache License 2.0 text that
 ships with R, in its share/licenses folder).
 
-gsm.kri's NOTICE: none recorded.
+gsm.kri's NOTICE: not checked. Whether gsm.kri v1.7.0 ships a NOTICE file was not checked
+against the source repository, and neither were the copyright line above or the bytes of the
+copy in tests/fixtures/gsm.kri/kri0001.yaml. That copy's sha256 (a25e831f...) equals the one of
+an earlier local copy taken at the same commit, which is all that has been compared.
 
 Changes made to the copy (section 4(b) of the license), also listed at the top of the file:
 1. spec: reads ADaM_ADAE and ADaM_ADSL in place of Mapped_AE and Mapped_SUBJ;
@@ -13,7 +16,9 @@ Changes made to the copy (section 4(b) of the license), also listed at the top o
 3. Input_Rate reads Enrolled_ADSL and ADaM_ADAE, with SUBJID, SITEID and STUDYDUR in place
    of subjid, invid and timeonstudy;
 4. Analyze_NormalApprox is called as gsm.core::Analyze_NormalApprox;
-5. a comment block at the top names the source and these changes.
+5. spec: ADaM_ADSL also lists ENRLFL (type: character), which Enrolled_ADSL reads;
+6. the blank line at the end of the upstream file is dropped;
+7. a comment block at the top names the source and these changes.
 The meta block, the thresholds, the flags, the weights and every other step are unchanged.
 
 The other files here (kri0001_*.yaml, README.md, NOTICE, SOURCE.json) are this project's own.

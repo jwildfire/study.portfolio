@@ -28,6 +28,13 @@ of the adverse event rate in `../4_2_metrics`, and the tests check that they equ
 suit many statistics of differing types; with a handful of integer counts it would only need
 pivoting back before use.
 
+DAYS_ON_STUDY runs from enrollment, not first dose, and counts every enrolled participant,
+dosed or not. In demo-301, 47 enrolled participants were never dosed at each snapshot; they have
+6 adverse events between them, none treatment emergent. So TREATMENT_EMERGENT_AE_COUNT divided
+by DAYS_ON_STUDY would mix two populations: events counted from first dose over days counted
+from enrollment, including people who were never dosed. A treatment emergent rate needs days on
+treatment (ADaM_ADSL.TRTDUR over the dosed) as its denominator.
+
 No arm column: the counts are for all arms together, so the table is the same whether
 treatment codes are held or not.
 

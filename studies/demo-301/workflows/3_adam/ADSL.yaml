@@ -14,7 +14,9 @@ steps:
         WITH eos AS (
           SELECT USUBJID, DSDECOD FROM SDTM_DS
           WHERE DSCAT = 'DISPOSITION EVENT' AND DSSCAT = 'STUDY PARTICIPATION'
-            AND DSDECOD <> 'SCREEN FAILURE'
+            -- IS DISTINCT FROM keeps an end of study with no reason (DSDECOD
+            -- empty); <> would drop it and read the participant as ongoing.
+            AND DSDECOD IS DISTINCT FROM 'SCREEN FAILURE'
         ),
         eot AS (
           SELECT USUBJID, DSDECOD FROM SDTM_DS
@@ -48,7 +50,7 @@ steps:
           -- (through SDTM_DM.RFPENDTC). Today: enrollment date plus timeonstudy.
           dm.RFPENDTC AS EOSDT,
           CASE
-            WHEN s.enrollyn <> 'Y' THEN NULL
+            WHEN s.enrollyn IS DISTINCT FROM 'Y' THEN NULL
             WHEN eos.DSDECOD = 'COMPLETED' THEN 'COMPLETED'
             WHEN eos.USUBJID IS NOT NULL THEN 'DISCONTINUED'
             ELSE 'ONGOING'
@@ -67,7 +69,7 @@ steps:
           -- participant still on study no raw table holds the snapshot date,
           -- so Raw_SUBJ.timeonstudy is used as it stands.
           CAST(CASE
-            WHEN s.enrollyn <> 'Y' THEN NULL
+            WHEN s.enrollyn IS DISTINCT FROM 'Y' THEN NULL
             WHEN dm.RFPENDTC IS NOT NULL THEN dm.RFPENDTC - s.enrolldt
             ELSE s.timeonstudy
           END AS INTEGER) AS STUDYDUR,

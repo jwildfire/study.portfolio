@@ -59,6 +59,15 @@ ard_mismatches <- function(ard, input) {
   m[bad, , drop = FALSE]
 }
 
+test_that("the modified kri0001.yaml has the sha256 recorded in its SOURCE.json", {
+  meta_dir <- file.path(repo_root, "studies", "demo-301", "workflows", "4_reporting", "4_2_metrics")
+  meta <- jsonlite::read_json(file.path(meta_dir, "SOURCE.json"))
+  expect_true(meta$modified)
+  expect_equal(sha256_file(file.path(meta_dir, "kri0001.yaml")), meta$files[["kri0001.yaml"]])
+  # And the unmodified fixture has the upstream sha256 that SOURCE.json records.
+  expect_equal(sha256_file(file.path(KRI_FIXTURE, "kri0001.yaml")), meta$upstream_files[["kri0001.yaml"]])
+})
+
 test_that("the test copy of gsm.kri's kri0001.yaml is byte for byte the published file", {
   f <- file.path(KRI_FIXTURE, "kri0001.yaml")
   expect_equal(sha256_file(f), KRI_UPSTREAM_SHA256)
@@ -70,6 +79,14 @@ test_that("the test copy of gsm.kri's kri0001.yaml is byte for byte the publishe
   expect_equal(meta$commit, src$commit)
 })
 
+# What this test does and does not show. Both routes read the same raw
+# days-on-study column (Raw_SUBJ.timeonstudy, through ADaM_ADSL.STUDYDUR on one
+# side and gsm.mapping's SUBJ mapping on the other) and make the same gsm.core
+# calls. So it is a plumbing test: it catches lost or doubled event rows, a
+# wrong site column, a wrong enrolled filter or a wrong mapping. It is not a
+# second check of gsm's method. When sim.data 0.4.0 brings a real end of study
+# date, STUDYDUR will come from that date and the identical denominator
+# expected here will need to change, by design.
 test_that("the ADaM route of KRI 0001 is identical to gsm's own route from raw, site by site, at both snapshots", {
   skip_without_sim_data()
   skip_without_gsm()
@@ -108,6 +125,26 @@ test_that("the ADaM route of KRI 0001 is identical to gsm's own route from raw, 
   }
 })
 
+# ARD_AE_COUNTS counted again in R from ADaM_ADSL and ADaM_ADAE: one row per
+# site with an enrolled participant, sorted by site, with the table's columns.
+ard_recount <- function(adsl, adae) {
+  en <- adsl[adsl$ENRLFL %in% "Y", ]
+  ae <- adae[adae$USUBJID %in% en$USUBJID, ]
+  sites <- sort(unique(en$SITEID), method = "radix")
+  count <- function(x) as.integer(vapply(sites, function(s) sum(x == s), numeric(1)))
+  data.frame(
+    SITEID = sites,
+    ENROLLED = count(en$SITEID),
+    PARTICIPANTS_WITH_AE = as.integer(vapply(sites, function(s) length(unique(ae$USUBJID[ae$SITEID == s])),
+                                             numeric(1))),
+    AE_COUNT = count(ae$SITEID),
+    SERIOUS_AE_COUNT = count(ae$SITEID[ae$AESER %in% "Y"]),
+    TREATMENT_EMERGENT_AE_COUNT = count(ae$SITEID[ae$TRTEMFL %in% "Y"]),
+    DAYS_ON_STUDY = as.integer(vapply(sites, function(s) sum(en$STUDYDUR[en$SITEID == s]), numeric(1))),
+    stringsAsFactors = FALSE
+  )
+}
+
 test_that("ARD_AE_COUNTS has one row per site with an enrolled participant, and its counts are the metric's input", {
   skip_without_sim_data()
   r <- demo_run()
@@ -128,6 +165,8 @@ test_that("ARD_AE_COUNTS has one row per site with an enrolled participant, and 
     expect_true(all(ard$AE_COUNT[ard$SITEID %in% zero] == 0))
     expect_true(all(ard$PARTICIPANTS_WITH_AE <= ard$ENROLLED))
     expect_true(all(ard$SERIOUS_AE_COUNT <= ard$AE_COUNT & ard$TREATMENT_EMERGENT_AE_COUNT <= ard$AE_COUNT))
+    # Every column counted again from ADaM_ADAE and ADaM_ADSL, site by site.
+    expect_equal(as.data.frame(ard), ard_recount(adsl, tb$ADaM_ADAE), info = d)
     expect_equal(nrow(ard_mismatches(ard, tb$Analysis_kri0001_Input)), 0, info = d)
     # The written table is the one in memory.
     w <- read_written(r$path, d, file.path("4_reporting", "4_1_ard"), "ARD_AE_COUNTS")

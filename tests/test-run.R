@@ -223,8 +223,10 @@ test_that("source_id is written only when it differs from the table id", {
   writeLines("a", file.path(run_dir, "snapshots", "2024-01-01", "3_adam", "ADAE.csv"))
   run <- list(treatment_codes = "released", tables = list(
     list(snapshot = "2024-01-01", folder = "3_adam", table = "ADSL", file = "ADSL.csv", rows = 0, columns = list("a"),
+         sha256 = sha256_file(file.path(run_dir, "snapshots", "2024-01-01", "3_adam", "ADSL.csv")),
          source_id = "ADaM_ADSL"),
     list(snapshot = "2024-01-01", folder = "3_adam", table = "ADAE", file = "ADAE.csv", rows = 0, columns = list("a"),
+         sha256 = sha256_file(file.path(run_dir, "snapshots", "2024-01-01", "3_adam", "ADAE.csv")),
          source_id = "ADAE")
   ))
   publish_run(list(dir = run_dir, run = run, snapshots = "2024-01-01"), list(id = "x", study = list(title = "X")), dest)
@@ -233,6 +235,59 @@ test_that("source_id is written only when it differs from the table id", {
   expect_equal(vapply(tabs, `[[`, "", "id"), c("ADAE", "ADSL"))
   expect_null(tabs[[1]]$source_id)
   expect_equal(tabs[[2]]$source_id, "ADaM_ADSL")
+})
+
+# A copy of a run, to change without touching the cached one.
+copy_run <- function(r) {
+  runs <- tempfile("runs-")
+  dir.create(runs)
+  file.copy(r$path, runs, recursive = TRUE)
+  file.path(runs, basename(r$path))
+}
+
+# Builds once, then breaks the run with `breaks` and builds again into the same
+# folder. Returns the error, and checks the first build was left untouched.
+build_after_break <- function(r, breaks) {
+  run_dir <- copy_run(r)
+  out <- tempfile("build-")
+  suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  before <- files_under(file.path(out, "tiny"))
+  sums <- vapply(before, sha256_file, character(1))
+  breaks(run_dir)
+  err <- expect_error(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  after <- files_under(file.path(out, "tiny"))
+  expect_equal(after, before)
+  expect_equal(vapply(after, sha256_file, character(1)), sums)
+  err
+}
+
+test_that("the build checks every table's sha256 before it touches the last build", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    f <- file.path(run_dir, "snapshots", "2024-06-30", "3_adam", "ADaM_ADSL.csv")
+    cat("changed\n", file = f, append = TRUE)
+  })
+  expect_match(conditionMessage(err), "nothing was written", fixed = TRUE)
+  expect_match(conditionMessage(err),
+               "runs/tiny-1/snapshots/2024-06-30/3_adam/ADaM_ADSL.csv does not match the sha256 in run.json",
+               fixed = TRUE)
+})
+
+test_that("the build stops when run.json has no sha256 for a table", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    rj <- file.path(run_dir, "run.json")
+    run <- jsonlite::read_json(rj)
+    i <- which(vapply(run$tables, function(t) t$table == "SDTM_DM" && t$snapshot == "2024-03-31", logical(1)))
+    expect_length(i, 1)
+    run$tables[[i]]$sha256 <- NULL
+    jsonlite::write_json(run, rj, auto_unbox = TRUE, pretty = TRUE)
+  })
+  expect_match(conditionMessage(err),
+               "runs/tiny-1/run.json has no sha256 for snapshots/2024-03-31/2_standard/2_1_sdtm/SDTM_DM.csv",
+               fixed = TRUE)
 })
 
 test_that("the build refuses a run made with other treatment codes", {

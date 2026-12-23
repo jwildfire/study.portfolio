@@ -20,11 +20,28 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
   can compare numbers before they become text.
 - `build_portfolio()` publishes the `ard` and `metrics` folders, with labels for the six tables.
 - The new tables carry no arm, so they read the same with treatment codes held or released.
+- `RunSQL()` switches off duckdb's external access before each query, so a workflow's SQL cannot
+  read or write a file, attach a database or install an extension; the registered tables work as
+  before. A test checks that `read_csv()` and `COPY` fail.
+- `build_portfolio()` checks every published table's sha256 against run.json before it touches
+  `build/<id>`, and stops, naming the file, when one does not match or run.json has no sha256
+  for it. The last build is left in place. Tests cover both.
+- ADaM_ADSL compares DSDECOD with `IS DISTINCT FROM` rather than `<>`, so an end of study row
+  with no reason is not dropped; enrollyn likewise. No table changes at demo-301's snapshots.
+- The kri0001.yaml copy's header and NOTICE now name every change from the upstream file,
+  including the ENRLFL column in its spec and the dropped blank line at its end; SOURCE.json
+  has the copy's new sha256. Both NOTICE files say plainly what was not checked against the
+  source repository.
+- README notes: where SDTM values differ from the standard terms (RACE `BLACK`, COUNTRY as a
+  name, AETOXGR as a number, `NOT ASSIGNED` for a participant dosed before randomization); that
+  `Raw_SUBJ` does hold an end of treatment date for early discontinuations; that decimals in the
+  written CSVs carry 15 significant digits; and that ARD_AE_COUNTS's DAYS_ON_STUDY includes
+  enrolled participants never dosed.
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2244 passing, 0 failing,
-  0 skipped, in 41 and 44 seconds of wall time on two runs.
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2333 passing, 0 failing,
+  0 skipped.
 - At both demo-301 snapshots, gsm's own route (Raw_AE and Raw_SUBJ through gsm.mapping 1.1.6's AE
   and SUBJ mappings, then the unmodified kri0001.yaml, then gsm.core) and the ADaM route give
   identical results: for all 150 sites, numerator, denominator, metric, score and flag are equal
@@ -35,7 +52,16 @@ demo-301's first reporting tables: adverse event counts by site, and gsm's adver
 - A copy of the layers that starts from the adverse events, and so drops the sites with none, is
   reported as a mismatch: at 2024-06-30, all 150 sites differ (8 missing, and every other score
   moved, since the overall rate changed), and the ARD check fails too.
-- The test copy of `kri0001.yaml` has the sha256 recorded for gsm.kri 1.7.0.
+- The test copy of `kri0001.yaml` has the sha256 recorded for gsm.kri 1.7.0, and the modified
+  copy has the sha256 in its SOURCE.json.
+- Every column of ARD_AE_COUNTS is counted again in the tests from ADaM_ADAE and ADaM_ADSL, site
+  by site, at both snapshots, and equals the table exactly.
+- ADAE's ASTDY and AENDY are worked out again from the written file, with no day 0.
+- A run of tiny-1 with treatment codes released shows each participant's own arm from
+  Raw_Randomization in SDTM_DM, ADaM_ADSL and ADaM_ADAE, at both its snapshots, and no Blinded.
+- The match test is a plumbing test: both routes read the same raw days on study and make the
+  same gsm.core calls, so it catches lost or doubled rows, a wrong site column, filter or
+  mapping, not a fault in gsm's method.
 - A fresh run still gives the committed `lock.json`, byte for byte.
 - The run and the build were run and their output read: `demos/v0.4.0.md`.
 
@@ -124,7 +150,7 @@ and published by the build.
 ## How it was checked
 
 - `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 1640 passing, 0 failing,
-  0 skipped, in 33 to 43 seconds (a demo-301 run takes about 14 seconds, tiny-1 about 4).
+  0 skipped.
 - Two runs give the same `lock.json` and the same tables, byte for byte; the lock is the same with
   codes held or released; a fresh demo-301 run gives the committed lock.
 - With codes held, no arm label from a released run appears in any file the run writes.

@@ -29,7 +29,7 @@ exclusion answers in `Raw_IE`.
 | RACE | `Raw_SUBJ.race`, in capitals |
 | ARM | `Raw_Randomization.arm`: `Blinded` when treatment codes are held |
 | ARMNRS | `SCREEN FAILURE` when `Raw_SUBJ.enrollyn` is `N`; `NOT ASSIGNED` when enrolled with no `Raw_Randomization` row yet |
-| COUNTRY | `Raw_SUBJ.country`, as sim.data writes it (`UK`, `US`) |
+| COUNTRY | `Raw_SUBJ.country`, as sim.data writes it (`Japan`, `UK`, `US`) |
 
 Left out: ARMCD, ACTARM and ACTARMCD (sim.data has no arm codes and records no actual treatment
 apart from the planned arm); RFICDTC (no consent date: `Raw_Consents` holds withdrawals only);
@@ -100,6 +100,21 @@ Left out: AESEV (sim.data grades toxicity, kept as AETOXGR); AEACN; the seriousn
 (AESHOSP and the like); AELLT, AEHLT and the MedDRA codes (only the preferred term and the
 system organ class are recorded); AESTDY and AEENDY (in ADaM_ADAE as ASTDY and AENDY).
 
+## Where the values differ from the standard
+
+These columns hold sim.data's own values, not the SDTM controlled terms. A reader comparing with
+another study should know:
+
+- RACE is `BLACK` where the standard term is `BLACK OR AFRICAN AMERICAN`. The other values
+  (`ASIAN`, `OTHER`, `WHITE`) are sim.data's in capitals.
+- COUNTRY is a country name or short form (`Japan`, `UK`, `US`), not the ISO three-letter code
+  (`JPN`, `GBR`, `USA`) the standard asks for.
+- AETOXGR is written as a number (`1` to `5`); SDTM stores it as text.
+- A participant dosed before the randomization row arrives (two at demo-301's 2024-06-30
+  snapshot, none at 2024-12-31) has no ARM and an ARMNRS of `NOT ASSIGNED`. The standard term
+  for a participant treated without being assigned an arm is `UNPLANNED TREATMENT`. In ADaM_ADSL
+  that participant reads SAFFL `Y` and RANDFL `N`.
+
 ## Sequence numbers
 
 DSSEQ and AESEQ never change once a record has one: the record has the same number at every
@@ -128,7 +143,9 @@ them today has a `SWAP at sim.data 0.4.0:` comment in its SQL.
    `Raw_STUDCOMP` row (timeonstudy stops at the end of study). Becomes `Raw_STUDCOMP.study_end_dt`.
    Used in SDTM_DM RFENDTC and RFPENDTC, and SDTM_DS's end of study DSSTDTC.
 2. End of treatment. Today: `Raw_SDRGCOMP.phase`, the day the treatment phase ended. Becomes
-   `Raw_SDRGCOMP.treatment_end_dt`. Used in SDTM_DM RFXENDTC, SDTM_DS's end of treatment DSSTDTC
+   `Raw_SDRGCOMP.treatment_end_dt`. `Raw_SUBJ.drv_treatment_discontinuation_dt` holds the same
+   date for a participant who stopped early (all 77 at demo-301's 2024-12-31 snapshot), but none
+   for one who completed treatment, so it cannot replace `phase` for everyone. Used in SDTM_DM RFXENDTC, SDTM_DS's end of treatment DSSTDTC
    and SDTM_EX EXENDTC.
 3. Reported term. Today: the coded preferred term `Raw_AE.mdrpt_nsv`. Becomes `Raw_AE.aeterm`.
    Used in SDTM_AE AETERM.

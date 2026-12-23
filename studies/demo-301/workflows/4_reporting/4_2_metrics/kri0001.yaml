@@ -7,7 +7,10 @@
 #   3. Input_Rate reads Enrolled_ADSL and ADaM_ADAE, with SUBJID, SITEID and
 #      STUDYDUR in place of subjid, invid and timeonstudy;
 #   4. Analyze_NormalApprox is called as gsm.core::Analyze_NormalApprox, so it
-#      is found without gsm.core being attached.
+#      is found without gsm.core being attached;
+#   5. spec: ADaM_ADSL also lists ENRLFL (type: character), which Enrolled_ADSL reads;
+#   6. the blank line at the end of the upstream file is dropped;
+#   and this comment block is added.
 meta:
   Active: true
   Type: Analysis

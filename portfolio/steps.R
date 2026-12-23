@@ -10,6 +10,9 @@
 # lData whose name appears in the query as a whole word, by that name, in a
 # fresh in-memory duckdb, runs the query and returns the result as a data
 # frame. Nothing is copied to disk and the database is closed afterwards.
+# The query cannot reach a file or the network: external access is switched
+# off before it runs, so read_csv('...'), COPY, ATTACH and extension installs
+# all fail, while the registered tables still work.
 #
 # In a workflow:
 #   steps:
@@ -32,6 +35,7 @@ RunSQL <- function(lData, strQuery) {
   if (!length(tables)) stop("RunSQL: the query names none of the tables it was given.", call. = FALSE)
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  DBI::dbExecute(con, "SET enable_external_access = false")
   for (n in tables) duckdb::duckdb_register(con, n, lData[[n]])
   out <- DBI::dbGetQuery(con, strQuery)
   rownames(out) <- NULL

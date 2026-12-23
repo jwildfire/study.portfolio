@@ -26,6 +26,11 @@ and dosed.
 | STUDYDUR | days on study: EOSDT minus ENRLDT; for a participant still on study, `Raw_SUBJ.timeonstudy` |
 | TRTDUR | days on treatment: TRTEDT minus TRTSDT; still on treatment, `Raw_SUBJ.timeontreatment` |
 
+A participant can be dosed before the randomization row arrives: two were at demo-301's
+2024-06-30 snapshot. They read SAFFL `Y`, RANDFL `N` and no ARM, with SDTM_DM's ARMNRS
+`NOT ASSIGNED` where the standard would say `UNPLANNED TREATMENT` (see the SDTM folder's
+README.md).
+
 STUDYDUR and TRTDUR are end minus start, in days, with no day added, so they can be checked
 against sim.data's own `timeonstudy` and `timeontreatment`. For a participant still on study, no
 raw table holds the snapshot date, so the value is taken as it stands. The tests check that
