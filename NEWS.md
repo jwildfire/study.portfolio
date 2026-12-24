@@ -30,9 +30,25 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
 - The clone comparison test uses `SIM_DATA_PATH` when it names a git clone, and the test of
   demo-301's sim.data settings reads them from the study's own copy, so neither skips without
   `.deps/sim.data`.
+- YAML shortcuts are refused before a file is parsed. A study file, a portfolio file and every
+  layer workflow file (a phase's `_config.yaml` too, and the 1_raw files before sim.data reads
+  them) must first pass the plain YAML rule in `schema/yaml_guard.R`: no anchors, aliases, tags,
+  merge keys, lists or mappings used as names, `%` directive lines, second documents, byte order
+  marks past the very start, or escaped NULs; at most 1,000,000 bytes, checked before the file is
+  read, and at most 100 levels. The same signs in quotes, plain text, a block text or a comment
+  are fine. A refusal names the line and the construct in one sentence. The rule is sim.data's,
+  ported from its `R/yaml.R` under the Apache License 2.0; `schema/check.R` says so.
+- The build stops when an earlier build left a hidden `.<id>-old-*` or `.<id>-new-*` folder in the
+  build folder, names each one, and removes nothing.
+- Table ids in a run that differ only in letter case stop the build, as a repeated id does.
+- A hidden file in a run's snapshots that run.json does not list stops the build; a `.DS_Store`,
+  as in the raw copy, is ignored.
 
 ## How it was checked
 
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2635 passing, 0 failing,
+  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2638
+  passing, 0 failing, 0 skipped.
 - At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
   equals its raw column, and none is after the snapshot date.
 - Enrolled participants whose days on study come from the end of study date: 79 of 754 at
@@ -44,6 +60,15 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
   none falls; the tests allow a rise and refuse a fall, in SDTM_AE and ADaM_ADAE.
 - `check_raw_copy()` and `compare_raw_copy_to_clone()` pass against the v0.4.0 clone.
 - A fresh run gives the committed `lock.json`, byte for byte.
+- Each refused construct has a made-up file in `tests/fixtures/yaml-rule/refused/`, and the same
+  signs in harmless places one in `read/`. A file of ten lines that stands for a billion values,
+  built in the test, is refused at its first line in under two seconds; padded to the size limit
+  with the anchor at its end, in under ten.
+- With `STUDY_PORTFOLIO_YAML_CASES` set to a folder of sim.data's own YAML test cases, every
+  refused file is refused with sim.data's sentence and every other file is read.
+- The put-back path of the build is tested: when the new build cannot be moved in, the earlier
+  one is put back byte for byte; when that fails too, it is kept aside, the message names it, and
+  the next build stops and names it.
 
 # study.portfolio 0.4.0
 

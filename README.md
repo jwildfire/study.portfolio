@@ -137,6 +137,12 @@ the build needs git for the commit it records.
 - Or from R: `source("schema/check.R"); check_study("studies/demo-301/study.yaml")` returns
   `TRUE` invisibly, or stops with each problem as its own sentence. With `error = FALSE` it
   returns the problems instead.
+- Before any study file, portfolio file or layer workflow file is parsed, it must pass the plain
+  YAML rule in `schema/yaml_guard.R`, which is sim.data's rule for its own study files: no
+  anchors (`&`), aliases (`*`), tags (`!`), merge keys (`<<`), lists or mappings used as names
+  (`?`), `%` directive lines, second documents, byte order marks past the very start, or escaped
+  NULs; at most 1,000,000 bytes and 100 levels. The same signs in quotes, plain text, a block
+  text or a comment are fine. A refusal names the line and the construct.
 - Build a portfolio's index into `build/` (ignored by git):
 
   ```sh
@@ -148,7 +154,10 @@ the build needs git for the commit it records.
   `studies/<id>/snapshots/`, and `studies/<id>/index.json` listing each snapshot, folder and
   table with its rows, columns, size and sha256. Folder ids are `raw`, `sdtm`, `operations`,
   `adam`, `ard`, `metrics`, `results` and `displays`; only folders with tables are listed. The
-  build stops if a copied table does not match the sha256 in `run.json`.
+  build stops if a copied table does not match the sha256 in `run.json`. It also stops, and
+  removes nothing, if an earlier build left a hidden `.<id>-old-*` or `.<id>-new-*` folder in
+  `build/`: that is an earlier build kept aside when the new one could not be moved in, or a new
+  one a crash left behind. Look inside, keep what you need, and remove it before building again.
 - Run the tests:
 
   ```sh
