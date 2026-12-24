@@ -53,13 +53,33 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
   do two entries of run.json with the same snapshot, folder and file name, whatever its case.
 - A hidden file in a run's snapshots that run.json does not list stops the build; a `.DS_Store`,
   as in the raw copy, is ignored.
+- A study file's seed is checked as it is written. sim.data reads a study file by YAML 1.2 rules
+  and the yaml package here by YAML 1.1 rules, and for some unquoted numbers the two differ
+  without a word: `seed: 017` is 15 here and 17 in sim.data, so the same file would give two
+  different studies. The seed now passes only as a plain whole number (digits, an optional minus,
+  no leading zero, no plus, from -2147483647 to 2147483647) or as a text in quotes, on its own line
+  `seed: ...` at the start of a line. Refused, each in one sentence that names the line and the
+  value: exponents (`1e3`), other bases (`0o17`, `0x1F`, `0b101`), leading zeros (`017`, `08`),
+  `1,000`, `1_000`, numbers past that range, decimals, words such as `yes` or `true`, `.inf`,
+  `.nan`, `.na`, `null`, `~`, no value, an unquoted word, a block text (`|` or `>`), and a
+  double-quoted text holding a backslash. A seed written any other way (a quoted name, or on one
+  line with other settings) is refused too.
+  The check runs wherever a study file is read, so `check_study()`, the run and the build all stop
+  before the seed is used. Portfolio and layer workflow files are read as before.
+- Known, and not mended here: other study settings can still read differently in sim.data. Words
+  such as `yes` and `No` are true and false here and texts there, numbers such as `1e3` are texts
+  here and numbers there, and a `>-` or `|-` block text holding a number is a number here and a text
+  there. The plan: when sim.data 0.5.0 is released, study files take sim.data's reading whole,
+  tested against its expected values.
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2681 passing, 0 failing,
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2802 passing, 0 failing,
   1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). The case set is
   sim.data's own, kept outside this repository, and it still changes, so no count is given
-  for a run with it: such a run compares every file in the set with sim.data's sentence for it.
+  for a run with it: such a run compares every file in the set with sim.data's sentence for it,
+  and expects exactly the yaml package's three warnings on `1,000` and two numbers past the
+  integer range, so it ends with no warning.
 - The YAML rule was checked with version 2.3.12 of the yaml package. A test names that version
   and is red with any other, until the rule is checked again with it.
 - At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE

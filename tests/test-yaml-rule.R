@@ -203,12 +203,25 @@ test_that("sim.data's own YAML test cases are refused or read as sim.data's rule
   expect_setequal(files, want$file)
   # The kind of file the message names ("study", "protocol").
   what <- ifelse(grepl("^The [a-z]+ file", want$message), sub("^The ([a-z]+) file.*", "\\1", want$message), "study")
+  warned <- character()
   got <- vapply(seq_len(nrow(want)), function(i) {
-    tryCatch({
+    withCallingHandlers(tryCatch({
       read_checked_yaml(file.path(cases, want$file[[i]]), what[[i]])
       ""
-    }, yaml_refused = conditionMessage, error = function(e) paste("The yaml package stopped:", conditionMessage(e)))
+    }, yaml_refused = conditionMessage, error = function(e) paste("The yaml package stopped:", conditionMessage(e))),
+    warning = function(w) {
+      warned <<- c(warned, paste0(want$file[[i]], ": ", conditionMessage(w)))
+      invokeRestart("muffleWarning")
+    })
   }, "")
+  # The yaml package warns on three values it cannot hold as whole numbers:
+  # 1,000 (YAML 1.1 reads the comma as a digit separator) and two past the
+  # integer range. These are the only warnings the case set gives.
+  expect_identical(sort(warned), sort(c(
+    "read/w08.yaml: NAs introduced by coercion: 1,000 is not an integer",
+    "read/w19.yaml: NAs introduced by coercion: 12345678901 is out of integer range",
+    "read/w19.yaml: NAs introduced by coercion: 9007199254740993 is out of integer range"
+  )))
   differ <- which(got != want$message)
   for (i in differ) {
     fail(sprintf("%s: sim.data says \"%s\"; here: \"%s\"", want$file[[i]], want$message[[i]], got[[i]]))
