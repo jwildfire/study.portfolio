@@ -2,8 +2,9 @@
 # before the yaml package reads it.
 #
 # Ported from sim.data, repository jwildfire/sim.data, file R/yaml.R (with the
-# limits and the first checks of read_document() in R/protocol.R), at tree
-# 2d5c13c9b3fb92b822daa27488c2a73150e1b51c, under the Apache License 2.0 (see
+# limits and the first checks of read_document() in R/protocol.R), at its
+# released tag v0.5.0 (commit 0dd5773f63411af83c1f7435bdfa8b41d8f64521, tree
+# 2d5c13c9b3fb92b822daa27488c2a73150e1b51c), under the Apache License 2.0 (see
 # LICENSE). Changes here:
 #   - the messages name the file kind ("study", "workflow", ...) passed in;
 #   - sim.data puts YAML 1.2 tags into the text before the parse, so numbers,

@@ -43,5 +43,5 @@ findings:                    # problems planted on purpose
 build:                       # what to make from the raw data
   snapshots: [2024-06-30, 2024-12-31]
   packages:
-    sim.data: 2f4a7f2ce326e6ae6a08a362f43f925c0617b29f
+    sim.data: 0dd5773f63411af83c1f7435bdfa8b41d8f64521
   treatment_codes: held      # held or released

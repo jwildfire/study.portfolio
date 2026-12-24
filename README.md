@@ -50,11 +50,13 @@ the tests were run with.
   treatment_codes = "released")` shows the arms.
 - What `Blinded` does and does not hide. It is a display rule for practicing a blinded review,
   not real blinding, in the raw, SDTM and ADaM tables alike. The study's seed is public, the copied sim.data files under
-  `workflows/1_raw/` name the arms in their SQL, and anyone can run sim.data again from the seed
+  `workflows/1_raw/` name the arms (in `reference/arms.yaml`), and anyone can run sim.data again from the seed
   and see each participant's arm. Do not treat a held study as concealing anything.
 - A study runs sim.data's workflows from its own copy, `studies/<id>/workflows/1_raw/`, made
   unchanged from sim.data at the pinned commit. Its `SOURCE.json` lists the repository, commit,
-  git tree hash, license and a sha256 per file; the run checks the copy against it first.
+  release tag, git tree hash, license and a sha256 per file; the run checks the copy against it
+  first, by the commit, the tree and the file hashes. The tag is for the record only: a tag is a
+  name that can move, so no check rests on it.
 - Layers 2 to 5, when a study has them, are folders beside `1_raw` (`2_standard/2_1_sdtm`,
   `3_adam`, and so on), run by workr in sorted order. Each workflow's result is named from its
   `Type` and `ID`; a name used twice stops the run, naming both files.

@@ -139,7 +139,8 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
     format = LOCK_FORMAT,
     study_id = doc$id,
     seed = doc$seed,
-    sim_data = list(repository = src$repository, commit = src$commit, tree = src$tree),
+    sim_data = c(list(repository = src$repository, commit = src$commit),
+                 if (!is.null(src$tag)) list(tag = src$tag), list(tree = src$tree)),
     tables = lock_tables
   )
 
