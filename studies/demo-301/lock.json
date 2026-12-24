@@ -4,8 +4,9 @@
   "seed": 301,
   "sim_data": {
     "repository": "jwildfire/sim.data",
-    "commit": "2f4a7f2ce326e6ae6a08a362f43f925c0617b29f",
-    "tree": "6196146664b9961acfb2a0f55992229d66666c96"
+    "commit": "0dd5773f63411af83c1f7435bdfa8b41d8f64521",
+    "tag": "v0.5.0",
+    "tree": "a9086e6a4a4d11186d0334495ae8b6620cc9f447"
   },
   "tables": [
     {

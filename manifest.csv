@@ -1,5 +1,5 @@
 package,repository,commit,tree,version,note
-sim.data,jwildfire/sim.data,2f4a7f2ce326e6ae6a08a362f43f925c0617b29f,6196146664b9961acfb2a0f55992229d66666c96,0.4.0,"tree is the git tree of inst/workflows, copied to studies/demo-301/workflows/1_raw"
+sim.data,jwildfire/sim.data,0dd5773f63411af83c1f7435bdfa8b41d8f64521,a9086e6a4a4d11186d0334495ae8b6620cc9f447,0.5.0,"tag v0.5.0; tree is the git tree of inst/workflows, copied to studies/demo-301/workflows/1_raw"
 workr,,,,1.1.0,"the version the runs and tests used; its source is not recorded in the installed package, and sim.data's DESCRIPTION asks for Gilead-Public/workr@v1.1.1"
 duckdb,CRAN,,,2.0.1,"used by sim.data, and by RunSQL for layers 2 to 5"
 DBI,CRAN,,,1.4.0,"used by sim.data, and by RunSQL for layers 2 to 5"

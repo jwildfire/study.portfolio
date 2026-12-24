@@ -1,3 +1,56 @@
+# study.portfolio 0.6.0
+
+demo-301 moves its pin from sim.data 0.4.0 to sim.data 0.5.0, a released tag. Every table it
+makes is byte for byte the same.
+
+## What it adds
+
+- The pin moves from sim.data 0.4.0 (tag v0.4.0, commit
+  2f4a7f2ce326e6ae6a08a362f43f925c0617b29f, `inst/workflows` tree
+  6196146664b9961acfb2a0f55992229d66666c96) to sim.data 0.5.0 (tag v0.5.0, commit
+  0dd5773f63411af83c1f7435bdfa8b41d8f64521, `inst/workflows` tree
+  a9086e6a4a4d11186d0334495ae8b6620cc9f447). demo-301's study.yaml, the tiny-1 test study,
+  `lock.json` and `manifest.csv` name the new commit.
+- `studies/demo-301/workflows/1_raw/` is remade with `make_raw_copy()` from v0.5.0: 69 files.
+  Against 0.4.0, 25 files change and three are new: `reference/arms.yaml`,
+  `reference/lab_catalog.yaml` and `reference/visit_labs.yaml`. NOTICE and SOURCE.json name the
+  new commit.
+- SOURCE.json and `lock.json` also name the release tag, `v0.5.0`, beside the commit. It is for
+  the record only: a tag is a name that can move, so the copy check and the lock comparison still
+  rest on the commit, the tree and the file hashes. `make_raw_copy()` takes the tag as an
+  optional argument and stops when the tag does not name the clone's commit.
+- All 74 tables of a demo-301 run (37 at each of the two snapshots) are byte for byte the same
+  under sim.data 0.4.0 and 0.5.0, and so is `run.json`. `lock.json` differs only in the lines
+  naming the source: the commit, the tree and the new tag line.
+- demo-301 has no operations layer, so nothing there moves.
+- `schema/yaml_guard.R` now names its source as sim.data's released tag v0.5.0 (commit
+  0dd5773f63411af83c1f7435bdfa8b41d8f64521, tree 2d5c13c9b3fb92b822daa27488c2a73150e1b51c), the
+  same tree it was ported from before it was released. Only its header comment changes.
+- A note, not a change: sim.data 0.5.0 stops a text seed of more than 10,000 characters. Here such
+  a seed passes the study check and stops at the run, when sim.data reads it.
+- Unchanged from study.portfolio 0.5.0: the YAML rule was checked with version 2.3.12 of the yaml package, and the
+  known reading differences listed there (words such as `yes`, numbers such as `1e3`, block texts
+  holding a number) still stand.
+- Reading study files through sim.data's own exported reader is planned for a later version, once
+  sim.data releases that reader; until then the seed rule here covers the difference.
+
+## How it was checked
+
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'` with `SIM_DATA_PATH` at a
+  v0.5.0 clone: 2809 passing, 0 failing, 0 warnings, 1 skipped (the YAML case set, which needs
+  `STUDY_PORTFOLIO_YAML_CASES`).
+- With `STUDY_PORTFOLIO_YAML_CASES` set to sim.data's YAML case set for 0.5.0, kept outside this
+  repository: 2813 passing, 0 failing, 0 warnings, 0 skipped.
+- Before the pins agreed, 30 tests failed: each one either read the 0.4.0 commit or tree, or ran
+  a study whose study.yaml pinned 0.4.0 while its copy was from 0.5.0. One test also planted a
+  change on the words "Arm B" in `leaf/raw_randomization.yaml`, which 0.5.0 no longer holds; it
+  now plants the change on words the file still holds, and checks that the plant took.
+- A fresh run of demo-301 under 0.5.0 and one of the previous commit under 0.4.0 were compared
+  file by file: the 74 table files and `run.json` are identical. `check_raw_copy()` and
+  `compare_raw_copy_to_clone()` pass against the v0.5.0 clone.
+- Not run for this version beyond what the tests run: a demo-301 run with treatment codes
+  released, and `build_portfolio()`.
+
 # study.portfolio 0.5.0
 
 demo-301 runs on sim.data 0.4.0, whose snapshots hold the end of study date, the end of treatment

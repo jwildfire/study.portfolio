@@ -1,8 +1,11 @@
 test_that("demo-301's copy of sim.data's workflows matches its SOURCE.json", {
   src <- check_raw_copy(raw_copy_dir)
   expect_equal(src$repository, "jwildfire/sim.data")
-  expect_equal(src$commit, "2f4a7f2ce326e6ae6a08a362f43f925c0617b29f")
-  expect_equal(src$tree, "6196146664b9961acfb2a0f55992229d66666c96")
+  expect_equal(src$commit, "0dd5773f63411af83c1f7435bdfa8b41d8f64521")
+  expect_equal(src$tree, "a9086e6a4a4d11186d0334495ae8b6620cc9f447")
+  # The release tag is a name for the record; the check rests on the commit,
+  # the tree and the file hashes, never on it.
+  expect_equal(src$tag, "v0.5.0")
   expect_equal(src$path, "inst/workflows")
   expect_equal(src$license, "Apache-2.0")
   expect_length(check_raw_copy(raw_copy_dir, error = FALSE), 0)
@@ -20,7 +23,9 @@ test_that("the copy check fails on a changed, an added or a missing file", {
 
   f <- file.path(copy, "leaf", "raw_randomization.yaml")
   txt <- readLines(f)
-  writeLines(sub("Arm B", "Arm C", txt, fixed = TRUE), f)
+  changed <- sub("Its status is Active", "Its status is Closed", txt, fixed = TRUE)
+  expect_false(identical(changed, txt))
+  writeLines(changed, f)
   p <- check_raw_copy(copy, error = FALSE)
   expect_match(p, "leaf/raw_randomization.yaml` has changed", fixed = TRUE, all = FALSE)
   expect_error(check_raw_copy(copy), "no longer matches its SOURCE.json")
@@ -37,12 +42,12 @@ test_that("the copy check fails on a changed, an added or a missing file", {
 
 test_that("the copy's tree hash is worked out from its bytes", {
   files <- raw_copy_files(raw_copy_dir)
-  expect_equal(git_tree_id(raw_copy_dir, files), "6196146664b9961acfb2a0f55992229d66666c96")
+  expect_equal(git_tree_id(raw_copy_dir, files), "a9086e6a4a4d11186d0334495ae8b6620cc9f447")
   # The same bytes under another name make another tree.
   copy <- copy_dir(raw_copy_dir, local_temp("raw-copy-"))
   file.rename(file.path(copy, "README.md"), file.path(copy, "README.txt"))
   renamed <- sort_c(sub("README.md", "README.txt", files, fixed = TRUE))
-  expect_false(identical(git_tree_id(copy, renamed), "6196146664b9961acfb2a0f55992229d66666c96"))
+  expect_false(identical(git_tree_id(copy, renamed), "a9086e6a4a4d11186d0334495ae8b6620cc9f447"))
 })
 
 test_that("the copy matches the clone of sim.data, when there is one", {

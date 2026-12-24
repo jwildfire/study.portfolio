@@ -7,7 +7,10 @@
 #
 # SOURCE.json names the repository, the commit, the folder copied
 # (inst/workflows), the git tree hash of that folder at that commit, the
-# license, and a sha256 for every copied file. Two files in the folder are
+# license, and a sha256 for every copied file. It may also name the release
+# tag of that commit, for the record: no check reads the tag, because a tag
+# is a name that can move. The checks rest on the commit, the tree and the
+# file hashes. Two files in the folder are
 # not part of the copy: SOURCE.json itself and NOTICE (sim.data's notice,
 # which its Apache-2.0 license asks to travel with a copy).
 #
@@ -155,14 +158,26 @@ compare_raw_copy_to_clone <- function(dir, clone) {
 #' The clone must be at `commit` with no changes in inst/workflows. Writes the
 #' copied files, NOTICE and SOURCE.json. Used once per pin; the result is
 #' committed.
+#'
+#' @param tag Optional: the release tag of the clone's commit, for example
+#'   "v0.5.0". It must name that commit in the clone; it is written to
+#'   SOURCE.json beside the commit, for the record only.
 make_raw_copy <- function(clone, dest, repository = "jwildfire/sim.data", license = "Apache-2.0",
-                          path = "inst/workflows") {
+                          path = "inst/workflows", tag = NULL) {
   git <- function(...) system2("git", c("-C", shQuote(clone), ...), stdout = TRUE)
   commit <- git("rev-parse", "HEAD")
   if (length(git("status", "--porcelain", "--", path))) {
     stop(sprintf("The clone has uncommitted changes in %s; the copy must come from a commit.", path), call. = FALSE)
   }
   tree <- git("rev-parse", paste0("HEAD:", path))
+  if (!is.null(tag)) {
+    tagged <- suppressWarnings(system2("git", c("-C", shQuote(clone), "rev-parse", "--verify", "--quiet",
+                                                shQuote(paste0("refs/tags/", tag, "^{commit}"))),
+                                       stdout = TRUE, stderr = FALSE))
+    if (!identical(tagged, commit)) {
+      stop(sprintf("The clone's tag %s does not name its commit %s.", tag, commit), call. = FALSE)
+    }
+  }
   files <- sort_c(sub(paste0("^", path, "/"), "", git("ls-tree", "-r", "--name-only", "HEAD", "--", paste0(path, "/"))))
   if (dir.exists(dest)) unlink(dest, recursive = TRUE)
   for (f in files) {
@@ -181,7 +196,8 @@ make_raw_copy <- function(clone, dest, repository = "jwildfire/sim.data", licens
   writeLines(notice, file.path(dest, "NOTICE"), useBytes = TRUE)
   shas <- lapply(files, function(f) sha256_file(file.path(dest, f)))
   names(shas) <- files
-  src <- list(repository = repository, commit = commit, path = path, tree = tree, license = license, files = shas)
+  src <- c(list(repository = repository, commit = commit), if (!is.null(tag)) list(tag = tag),
+           list(path = path, tree = tree, license = license, files = shas))
   write_json_file(src, file.path(dest, "SOURCE.json"))
   check_raw_copy(dest)
 }
