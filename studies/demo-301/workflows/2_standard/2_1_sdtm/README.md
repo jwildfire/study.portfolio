@@ -20,8 +20,8 @@ exclusion answers in `Raw_IE`.
 | STUDYID, SUBJID | `Raw_SUBJ.studyid`, `Raw_SUBJ.subjid` |
 | DOMAIN | `DM` |
 | RFSTDTC, RFXSTDTC | `Raw_SUBJ.firstdosedate` |
-| RFENDTC, RFPENDTC | end of study (SWAP 1 below); empty while on study |
-| RFXENDTC | end of treatment (SWAP 2 below); empty while on treatment |
+| RFENDTC, RFPENDTC | `Raw_STUDCOMP.study_end_dt`, the last day on study; empty while on study |
+| RFXENDTC | `Raw_SDRGCOMP.treatment_end_dt`, the last day of treatment; empty while on treatment |
 | DTHDTC, DTHFL | `Raw_Death.death_dt`; `Y` when there is a `Raw_Death` row |
 | SITEID | `Raw_SUBJ.invid` |
 | AGE, AGEU | `Raw_SUBJ.agerep`, `YEARS` |
@@ -44,8 +44,8 @@ One row per event, from four tables.
 |---|---|---|---|---|
 | Screen failure | `Raw_ENROLL` rows with `enrollyn` `N` | `SCREEN FAILURE` (DSTERM: `sfreas`) | DISPOSITION EVENT, STUDY PARTICIPATION | `enroll_dt` |
 | Randomization | `Raw_Randomization` | `RANDOMIZED` | PROTOCOL MILESTONE, empty | `rgmn_dt` |
-| End of treatment | `Raw_SDRGCOMP` | `COMPLETED` when `sdrgyn` is `Y`, else `Raw_SUBJ.drv_premature_discontinuation_reason` in capitals | DISPOSITION EVENT, STUDY TREATMENT | SWAP 2 |
-| End of study | `Raw_STUDCOMP` | `COMPLETED` when `compyn` is `Y`, else `compreas` in capitals (`Withdrew Consent` becomes `WITHDRAWAL BY SUBJECT`) | DISPOSITION EVENT, STUDY PARTICIPATION | SWAP 1 |
+| End of treatment | `Raw_SDRGCOMP` | `COMPLETED` when `sdrgyn` is `Y`, else `Raw_SUBJ.drv_premature_discontinuation_reason` in capitals | DISPOSITION EVENT, STUDY TREATMENT | `treatment_end_dt` |
+| End of study | `Raw_STUDCOMP` | `COMPLETED` when `compyn` is `Y`, else `compreas` in capitals (`Withdrew Consent` becomes `WITHDRAWAL BY SUBJECT`) | DISPOSITION EVENT, STUDY PARTICIPATION | `study_end_dt` |
 
 DSSPID is the raw row's `event_id`. When sim.data gives no reason for an early end of treatment,
 DSTERM is `NOT COMPLETED` and DSDECOD is empty.
@@ -72,10 +72,10 @@ doses, so the row is one span, from first dose to the end of treatment.
 | EXSEQ | `1` |
 | EXTRT | `Raw_STUDY.product`, the study product's name (not the arm) |
 | EXSTDTC | `Raw_SUBJ.firstdosedate` |
-| EXENDTC | end of treatment (SWAP 2); empty while on treatment |
+| EXENDTC | `Raw_SDRGCOMP.treatment_end_dt`; empty while on treatment |
 
-The rule the tests check: where treatment has ended, EXENDTC minus EXSTDTC equals
-`Raw_SUBJ.timeontreatment`.
+The rules the tests check: EXENDTC is `Raw_SDRGCOMP.treatment_end_dt`, and where treatment has
+ended, EXENDTC minus EXSTDTC equals `Raw_SUBJ.timeontreatment`.
 
 Left out: EXDOSE, EXDOSU, EXDOSFRM, EXDOSFRQ, EXROUTE and VISIT (no dosing records).
 
@@ -86,7 +86,7 @@ One row per `Raw_AE` row.
 | Column | From |
 |---|---|
 | AESEQ, AESPID | numbered within participant in the order events were entered (`entered_dt`), then by start date and `event_id` (see Sequence numbers below); `Raw_AE.event_id` |
-| AETERM | the coded preferred term `mdrpt_nsv` (SWAP 3) |
+| AETERM | `aeterm`, the reported term in the site's own words |
 | AEDECOD, AEBODSYS | `mdrpt_nsv`, `mdrsoc_nsv` |
 | AESER, AEREL | `aeser`, `aerel` |
 | AETOXGR | `aetoxgr` |
@@ -138,18 +138,21 @@ later snapshot.
   moved more records and entry date first moved none; that run is not kept here, so no figure
   from it is given.
 
-## SWAP at sim.data 0.4.0
+## End dates and reported terms
 
-sim.data 0.4.0 will add the true end dates and the reported term. Each place that works around
-them today has a `SWAP at sim.data 0.4.0:` comment in its SQL.
+Since sim.data 0.4.0 the raw tables hold the end dates and the reported term, and the SQL reads
+them directly.
 
-1. End of study. Today: `Raw_SUBJ.enrolldt + Raw_SUBJ.timeonstudy`, for participants with a
-   `Raw_STUDCOMP` row (timeonstudy stops at the end of study). Becomes `Raw_STUDCOMP.study_end_dt`.
-   Used in SDTM_DM RFENDTC and RFPENDTC, and SDTM_DS's end of study DSSTDTC.
-2. End of treatment. Today: `Raw_SDRGCOMP.phase`, the day the treatment phase ended. Becomes
-   `Raw_SDRGCOMP.treatment_end_dt`. `Raw_SUBJ.drv_treatment_discontinuation_dt` holds the same
-   date for a participant who stopped early (all 77 at demo-301's 2024-12-31 snapshot), but none
-   for one who completed treatment, so it cannot replace `phase` for everyone. Used in SDTM_DM RFXENDTC, SDTM_DS's end of treatment DSSTDTC
-   and SDTM_EX EXENDTC.
-3. Reported term. Today: the coded preferred term `Raw_AE.mdrpt_nsv`. Becomes `Raw_AE.aeterm`.
-   Used in SDTM_AE AETERM.
+1. End of study: `Raw_STUDCOMP.study_end_dt`. Used in SDTM_DM RFENDTC and RFPENDTC, and SDTM_DS's
+   end of study DSSTDTC.
+2. End of treatment: `Raw_SDRGCOMP.treatment_end_dt` (`phase` holds the same day, because
+   gsm.datasim's table has a date there). Used in SDTM_DM RFXENDTC, SDTM_DS's end of treatment
+   DSSTDTC and SDTM_EX EXENDTC.
+3. Reported term: `Raw_AE.aeterm`, the event in the site's own words, such as a lay wording or a
+   misspelling of the coded term. Used in SDTM_AE AETERM; AEDECOD stays the coded term
+   `mdrpt_nsv`.
+
+A snapshot holds a `Raw_STUDCOMP` or `Raw_SDRGCOMP` row only once it is entered, so neither date
+is after the snapshot date, and a participant still on study or on treatment has none. An
+event's grade (AETOXGR) can rise from one snapshot to the next as the event is followed up; the
+tests check that it never falls.

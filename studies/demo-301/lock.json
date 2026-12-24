@@ -4,16 +4,16 @@
   "seed": 301,
   "sim_data": {
     "repository": "jwildfire/sim.data",
-    "commit": "0db809af251fed9df54650badfb7067b71928425",
-    "tree": "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d"
+    "commit": "2f4a7f2ce326e6ae6a08a362f43f925c0617b29f",
+    "tree": "6196146664b9961acfb2a0f55992229d66666c96"
   },
   "tables": [
     {
       "table": "Raw_AE",
       "snapshot": "2024-06-30",
       "rows": 707,
-      "columns": 17,
-      "sha256": "cad6cab1841bcf822cd2d999a7f94eaaa4a32761e13a0e8c2338e8ec5f2640b9"
+      "columns": 18,
+      "sha256": "215fe8e9a57ff086bcac8cffa00c3f129f8620e461e3e360ca195dda3d374acb"
     },
     {
       "table": "Raw_AntiCancer",
@@ -131,8 +131,8 @@
       "table": "Raw_SDRGCOMP",
       "snapshot": "2024-06-30",
       "rows": 43,
-      "columns": 7,
-      "sha256": "8fa20cc2b8640e353c832747e59986068efd0e9d5502380af638100fc239b655"
+      "columns": 8,
+      "sha256": "9c873d058c6d2dd9d277beb6d0378574c458d12aebc3059b979e09e792b6fa0f"
     },
     {
       "table": "Raw_SDRWORKLOAD",
@@ -152,8 +152,8 @@
       "table": "Raw_STUDCOMP",
       "snapshot": "2024-06-30",
       "rows": 79,
-      "columns": 8,
-      "sha256": "71dd93ec4d665c6aa81f1e78c2e7db73b770aad7786a7003fa7c7a657d06d6e1"
+      "columns": 9,
+      "sha256": "6ba7668eaa4e23eba3dd061ecc901c863cd5d6a7aeb275f203a420f1cf8872ef"
     },
     {
       "table": "Raw_STUDY",
@@ -187,8 +187,8 @@
       "table": "Raw_AE",
       "snapshot": "2024-12-31",
       "rows": 2118,
-      "columns": 17,
-      "sha256": "1b87f5a2553ebd76dd8d0d8e764f91f9735984c2c29c0f7cf5eb359fb13350e6"
+      "columns": 18,
+      "sha256": "f6db0fa93255f4e23e8e48ec85c649f0f2a4c85e3e1561df2cfe9fdd9ed23b69"
     },
     {
       "table": "Raw_AntiCancer",
@@ -306,8 +306,8 @@
       "table": "Raw_SDRGCOMP",
       "snapshot": "2024-12-31",
       "rows": 707,
-      "columns": 7,
-      "sha256": "1f4683ea5726b72222adfe95a434554ab4856d79b5491d3a7f8a3a91e74c482e"
+      "columns": 8,
+      "sha256": "4ca29c9d1eb3dc162f336487f2447c1f31c0eb30ec068b573bfa1d13c43537de"
     },
     {
       "table": "Raw_SDRWORKLOAD",
@@ -327,8 +327,8 @@
       "table": "Raw_STUDCOMP",
       "snapshot": "2024-12-31",
       "rows": 737,
-      "columns": 8,
-      "sha256": "3eaf7ae7b8357f4c5496b60af6712ebd40cc4159e7822c1c4fd9ac4095c1d67c"
+      "columns": 9,
+      "sha256": "a74f5043c32df735904d8bfdeea2732f717c3e808adcd93a981959f89f3b75d0"
     },
     {
       "table": "Raw_STUDY",

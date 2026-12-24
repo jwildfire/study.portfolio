@@ -1,7 +1,12 @@
 # Helpers for the tests that run a study.
 
 raw_copy_dir <- file.path(repo_root, "studies", "demo-301", "workflows", "1_raw")
-deps_clone <- file.path(repo_root, ".deps", "sim.data")
+# A git clone of sim.data for the clone comparison: SIM_DATA_PATH when it
+# names one, else .deps/sim.data.
+deps_clone <- local({
+  p <- Sys.getenv("SIM_DATA_PATH", "")
+  if (nzchar(p) && file.exists(file.path(p, ".git"))) p else file.path(repo_root, ".deps", "sim.data")
+})
 
 # TRUE when run_study() can find sim.data (see run.R: load_sim_data()).
 sim_data_found <- function() {

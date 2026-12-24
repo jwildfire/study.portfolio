@@ -243,6 +243,78 @@ test_that("DS has one end of study row per Raw_STUDCOMP row and one end of treat
   }
 })
 
+test_that("the end dates come from Raw_STUDCOMP.study_end_dt and Raw_SDRGCOMP.treatment_end_dt", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (d in DEMO_DATES) {
+    raw <- function(t) read_written(r$path, d, "1_raw", t)
+    usubjid <- function(x) paste0(x$studyid, "-", x$subjid)
+    dm <- read_written(r$path, d, SDTM, "SDTM_DM")
+    ds <- read_written(r$path, d, SDTM, "SDTM_DS")
+    ex <- read_written(r$path, d, SDTM, "SDTM_EX")
+    adsl <- read_written(r$path, d, ADAM, "ADaM_ADSL")
+    adae <- read_written(r$path, d, ADAM, "ADaM_ADAE")
+    sc <- raw("Raw_STUDCOMP")
+    st <- raw("Raw_SDRGCOMP")
+    # End of study: DM RFENDTC and RFPENDTC, ADSL EOSDT, the DS end of study row.
+    eos <- sc$study_end_dt[match(dm$USUBJID, usubjid(sc))]
+    expect_equal(dm$RFENDTC, eos, info = d)
+    expect_equal(dm$RFPENDTC, eos, info = d)
+    expect_equal(adsl$EOSDT, sc$study_end_dt[match(adsl$USUBJID, usubjid(sc))], info = d)
+    dse <- ds[ds$DSSCAT %in% "STUDY PARTICIPATION" & !ds$DSDECOD %in% "SCREEN FAILURE", ]
+    expect_equal(dse$DSSTDTC, sc$study_end_dt[match(dse$DSSPID, sc$event_id)], info = d)
+    # End of treatment: DM RFXENDTC, EX EXENDTC, ADSL TRTEDT, ADAE TRTEDT, the DS row.
+    eot <- st$treatment_end_dt[match(dm$USUBJID, usubjid(st))]
+    expect_equal(dm$RFXENDTC, eot, info = d)
+    expect_equal(ex$EXENDTC, st$treatment_end_dt[match(ex$USUBJID, usubjid(st))], info = d)
+    expect_equal(adsl$TRTEDT, st$treatment_end_dt[match(adsl$USUBJID, usubjid(st))], info = d)
+    expect_equal(adae$TRTEDT, adsl$TRTEDT[match(adae$USUBJID, adsl$USUBJID)], info = d)
+    dst <- ds[ds$DSSCAT %in% "STUDY TREATMENT", ]
+    expect_equal(dst$DSSTDTC, st$treatment_end_dt[match(dst$DSSPID, st$event_id)], info = d)
+    # Every date is set, and none is after the snapshot date.
+    expect_false(anyNA(sc$study_end_dt))
+    expect_false(anyNA(st$treatment_end_dt))
+    expect_true(all(as.Date(c(sc$study_end_dt, st$treatment_end_dt)) <= as.Date(d)))
+  }
+})
+
+test_that("AETERM is the reported term and AEDECOD the coded term", {
+  skip_without_sim_data()
+  r <- demo_run()
+  # Rows whose reported term differs from the coded term, at each snapshot.
+  differs <- c("2024-06-30" = 504L, "2024-12-31" = 1489L)
+  for (d in DEMO_DATES) {
+    ae <- read_written(r$path, d, SDTM, "SDTM_AE")
+    raw <- read_written(r$path, d, "1_raw", "Raw_AE")
+    raw <- raw[match(ae$AESPID, raw$event_id), ]
+    expect_equal(ae$AETERM, raw$aeterm, info = d)
+    expect_equal(ae$AEDECOD, raw$mdrpt_nsv, info = d)
+    expect_false(anyNA(ae$AETERM))
+    expect_equal(sum(ae$AETERM != ae$AEDECOD), differs[[d]], info = d)
+    adae <- read_written(r$path, d, ADAM, "ADaM_ADAE")
+    expect_equal(adae$AETERM, ae$AETERM[match(paste(adae$USUBJID, adae$AESPID), paste(ae$USUBJID, ae$AESPID))])
+  }
+})
+
+test_that("from one snapshot to the next an event's toxicity grade may rise but never falls", {
+  skip_without_sim_data()
+  r <- demo_run()
+  for (t in list(c(SDTM, "SDTM_AE"), c(ADAM, "ADaM_ADAE"))) {
+    a <- read_written(r$path, DEMO_DATES[[1]], t[[1]], t[[2]])
+    b <- read_written(r$path, DEMO_DATES[[2]], t[[1]], t[[2]])
+    m <- match(a$AESPID, b$AESPID)
+    expect_false(anyNA(m))
+    change <- as.integer(b$AETOXGR[m]) - as.integer(a$AETOXGR)
+    expect_false(anyNA(change))
+    expect_equal(sum(change < 0), 0, info = t[[2]])
+    # At these two snapshots one event's grade rises, and the others stay.
+    expect_equal(sum(change > 0), 1, info = t[[2]])
+    # The reported and coded terms of an event do not change.
+    expect_identical(b$AETERM[m], a$AETERM, info = t[[2]])
+    expect_identical(b$AEDECOD[m], a$AEDECOD, info = t[[2]])
+  }
+})
+
 test_that("with codes held, every arm in SDTM and ADaM reads Blinded", {
   skip_without_sim_data()
   r <- demo_run()

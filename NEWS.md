@@ -1,3 +1,50 @@
+# study.portfolio 0.5.0
+
+demo-301 runs on sim.data 0.4.0, whose snapshots hold the end of study date, the end of treatment
+date and the reported adverse event term. The SDTM and ADaM tables now read them directly.
+
+## What it adds
+
+- `studies/demo-301/workflows/1_raw/` is remade with `make_raw_copy()` from sim.data 0.4.0
+  (commit 2f4a7f2, tag v0.4.0; `inst/workflows` tree 6196146664b9961acfb2a0f55992229d66666c96,
+  66 files: one new, `reference/ae_reported_terms.yaml`, and six changed). demo-301's study.yaml,
+  the tiny-1 test study, `lock.json` and `manifest.csv` pin the new commit.
+- The three values worked out while sim.data lacked them are now read from the raw tables:
+  - end of study: `Raw_STUDCOMP.study_end_dt`, in SDTM_DM RFENDTC and RFPENDTC, SDTM_DS's end of
+    study row, and ADaM_ADSL EOSDT and STUDYDUR;
+  - end of treatment: `Raw_SDRGCOMP.treatment_end_dt`, in SDTM_DM RFXENDTC, SDTM_DS's end of
+    treatment row, SDTM_EX EXENDTC, ADaM_ADSL TRTEDT and TRTDUR, and ADaM_ADAE TRTEDT;
+  - reported term: `Raw_AE.aeterm`, in SDTM_AE and ADaM_ADAE AETERM. AEDECOD stays the coded
+    term.
+  The `SWAP at sim.data 0.4.0` markers are gone, and the root README and both layer READMEs say
+  where each value comes from now. No table or column is added, removed or renamed; AETOXGR
+  stays, and there is no AESEV.
+- Only three raw tables change, each by one column at the end: Raw_AE (`aeterm`), Raw_SDRGCOMP
+  (`treatment_end_dt`) and Raw_STUDCOMP (`study_end_dt`). Their rows are the same.
+- Of the later tables only SDTM_AE and ADaM_ADAE change (AETERM). SDTM_DM, SDTM_DS, SDTM_EX,
+  ADaM_ADSL, ARD_AE_COUNTS and the five metric tables are byte for byte as before: the new end
+  dates equal the ones worked out before.
+- The test of the metric against gsm's own route now says that, for a participant whose study
+  has ended, the two denominators come from different raw columns, so the match is a check that
+  they agree rather than true by construction.
+- The clone comparison test uses `SIM_DATA_PATH` when it names a git clone, and the test of
+  demo-301's sim.data settings reads them from the study's own copy, so neither skips without
+  `.deps/sim.data`.
+
+## How it was checked
+
+- At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
+  equals its raw column, and none is after the snapshot date.
+- Enrolled participants whose days on study come from the end of study date: 79 of 754 at
+  2024-06-30, 737 of 754 at 2024-12-31. The metric still matches gsm's own route for all 150
+  sites at both snapshots, with `expect_identical` and no tolerance.
+- AETERM equals `Raw_AE.aeterm` and AEDECOD `mdrpt_nsv`. They differ in 504 of 707 events at
+  2024-06-30 and 1489 of 2118 at 2024-12-31.
+- Of the 707 events in both snapshots, one event's AETOXGR rises from the first to the second and
+  none falls; the tests allow a rise and refuse a fall, in SDTM_AE and ADaM_ADAE.
+- `check_raw_copy()` and `compare_raw_copy_to_clone()` pass against the v0.4.0 clone.
+- A fresh run gives the committed `lock.json`, byte for byte.
+
 # study.portfolio 0.4.0
 
 demo-301's first reporting tables: adverse event counts by site, and gsm's adverse event rate

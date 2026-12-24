@@ -11,8 +11,8 @@ test_that("demo-301 is a simulated study with its treatment codes held", {
 })
 
 test_that("demo-301's sim.data settings are names sim.data knows", {
-  wf <- file.path(repo_root, ".deps", "sim.data", "inst", "workflows", "study", "study.yaml")
-  skip_if_not(file.exists(wf), "No copy of sim.data at .deps/sim.data (see README: Running locally).")
+  # The study's copy of sim.data's workflows, at the commit it pins.
+  wf <- file.path(raw_copy_dir, "study", "study.yaml")
   params <- names(yaml::read_yaml(wf)$meta$Params)
   expect_gt(length(params), 10)
   d <- read_study_yaml(demo)

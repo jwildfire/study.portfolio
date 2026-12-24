@@ -18,8 +18,8 @@ and dosed.
 | SAFFL | `Y` when dosed (SDTM_DM.RFXSTDTC is set), else `N` |
 | ENRLDT | `Raw_SUBJ.enrolldt` |
 | RANDDT | SDTM_DS `RANDOMIZED` DSSTDTC |
-| TRTSDT, TRTEDT | SDTM_DM RFXSTDTC, RFXENDTC (TRTEDT: SWAP 2) |
-| EOSDT | SDTM_DM RFPENDTC (SWAP 1) |
+| TRTSDT, TRTEDT | SDTM_DM RFXSTDTC, RFXENDTC (TRTEDT is `Raw_SDRGCOMP.treatment_end_dt`) |
+| EOSDT | SDTM_DM RFPENDTC (`Raw_STUDCOMP.study_end_dt`) |
 | EOSSTT, DCSREAS | `COMPLETED`, `DISCONTINUED` (with SDTM_DS's end of study DSDECOD as the reason) or `ONGOING`; empty for screen failures |
 | EOTSTT, DCTREAS | the same for treatment, from SDTM_DS's end of treatment row; empty for the undosed |
 | DTHFL, DTHDT | SDTM_DM DTHFL, DTHDTC |
@@ -34,10 +34,10 @@ README.md).
 STUDYDUR and TRTDUR are end minus start, in days, with no day added, so they can be checked
 against sim.data's own `timeonstudy` and `timeontreatment`. For a participant still on study, no
 raw table holds the snapshot date, so the value is taken as it stands. The tests check that
-STUDYDUR equals `timeonstudy` for every enrolled participant. With today's snapshot that is a
-check of the date arithmetic, since the end of study date itself comes from `timeonstudy` (SWAP 1);
-the tests also check it against the death dates in `Raw_Death` and the withdrawal dates in
-`Raw_Consents`, which are recorded separately.
+STUDYDUR equals `timeonstudy` for every enrolled participant. Where the study has ended, the end
+of study date comes from `Raw_STUDCOMP.study_end_dt` and `timeonstudy` from `Raw_SUBJ`, so that
+is a check that two raw columns agree; the tests also check EOSDT against the death dates in
+`Raw_Death` and the withdrawal dates in `Raw_Consents`, which are recorded separately.
 
 Left out: TRT01A and TRT01AN (no actual treatment is recorded), TRT01PN, AGEGR1, ITTFL and
 PPROTFL (no analysis set rules are defined yet), BRTHDT, LSTALVDT, DTHCAUS.
@@ -50,7 +50,7 @@ keeps its number at every later snapshot here too.
 
 | Column | From |
 |---|---|
-| STUDYID, USUBJID, AESEQ, AESPID, AETERM, AEDECOD, AEBODSYS, AESER, AEREL, AETOXGR, AEOUT, AESDTH, AEENRF | SDTM_AE (AETERM: SWAP 3) |
+| STUDYID, USUBJID, AESEQ, AESPID, AETERM, AEDECOD, AEBODSYS, AESER, AEREL, AETOXGR, AEOUT, AESDTH, AEENRF | SDTM_AE (AETERM is the reported term, AEDECOD the coded term) |
 | SUBJID, SITEID, ARM, TRT01P, SAFFL, TRTSDT, TRTEDT | ADaM_ADSL |
 | ASTDT, AENDT | SDTM_AE AESTDTC, AEENDTC |
 | ASTDY, AENDY | study day from TRTSDT: day 1 is the first dose, and there is no day 0 |
@@ -59,11 +59,12 @@ keeps its number at every later snapshot here too.
 Left out: TRTA and TRTAN (no actual treatment), ADURN, the first occurrence flags (AOCCFL and
 the like), and a treatment emergent window.
 
-## SWAP at sim.data 0.4.0
+## End dates and reported terms
 
-ADSL and ADAE take their end dates and terms from SDTM, so they follow SDTM's SWAP list
-(`../2_standard/2_1_sdtm/README.md`) with no change of their own:
+ADSL and ADAE take their end dates and terms from SDTM, with no change of their own (see the
+SDTM folder's README.md):
 
-1. End of study: EOSDT and STUDYDUR, from SDTM_DM RFPENDTC.
-2. End of treatment: TRTEDT and TRTDUR in ADSL, TRTEDT in ADAE, from SDTM_DM RFXENDTC.
-3. Reported term: ADAE AETERM, from SDTM_AE AETERM.
+1. End of study: EOSDT and STUDYDUR, from SDTM_DM RFPENDTC (`Raw_STUDCOMP.study_end_dt`).
+2. End of treatment: TRTEDT and TRTDUR in ADSL, TRTEDT in ADAE, from SDTM_DM RFXENDTC
+   (`Raw_SDRGCOMP.treatment_end_dt`).
+3. Reported term: ADAE AETERM, from SDTM_AE AETERM (`Raw_AE.aeterm`).

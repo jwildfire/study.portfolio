@@ -36,9 +36,7 @@ steps:
                  CASE WHEN t.sdrgyn = 'Y' THEN 'COMPLETED'
                       ELSE upper(s.drv_premature_discontinuation_reason) END,
                  'DISPOSITION EVENT', 'STUDY TREATMENT',
-                 -- SWAP at sim.data 0.4.0: becomes Raw_SDRGCOMP.treatment_end_dt.
-                 -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended.
-                 t.phase,
+                 t.treatment_end_dt,
                  3, t.entered_dt
           FROM Raw_SDRGCOMP t
           LEFT JOIN Raw_SUBJ s ON s.subjid = t.subjid
@@ -50,13 +48,9 @@ steps:
                       WHEN c.compreas = 'Withdrew Consent' THEN 'WITHDRAWAL BY SUBJECT'
                       ELSE upper(nullif(c.compreas, '')) END,
                  'DISPOSITION EVENT', 'STUDY PARTICIPATION',
-                 -- SWAP at sim.data 0.4.0: becomes Raw_STUDCOMP.study_end_dt.
-                 -- Today: enrollment date plus Raw_SUBJ.timeonstudy, which stops
-                 -- at the end of study once a Raw_STUDCOMP row exists.
-                 s.enrolldt + s.timeonstudy,
+                 c.study_end_dt,
                  4, c.entered_dt
           FROM Raw_STUDCOMP c
-          LEFT JOIN Raw_SUBJ s ON s.subjid = c.subjid
         )
         SELECT
           studyid AS STUDYID,

@@ -26,9 +26,8 @@ steps:
           CAST(row_number() OVER (PARTITION BY a.subjid
                                   ORDER BY a.entered_dt, a.aest_dt, a.event_id) AS INTEGER) AS AESEQ,
           a.event_id AS AESPID,
-          -- SWAP at sim.data 0.4.0: AETERM becomes Raw_AE.aeterm, the reported term.
-          -- Today: the coded preferred term, the only term the raw table holds.
-          a.mdrpt_nsv AS AETERM,
+          -- The reported term, in the site's own words; AEDECOD is the coded term.
+          a.aeterm AS AETERM,
           a.mdrpt_nsv AS AEDECOD,
           a.mdrsoc_nsv AS AEBODSYS,
           a.aeser AS AESER,
