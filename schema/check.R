@@ -69,23 +69,87 @@ study_schema <- function(path = file.path(.check_dir, "study.schema.json")) {
 
 #' Read a YAML file, keeping lists (sequences) apart from single values. The
 #' file must pass the plain YAML rule first (checked_yaml_text()); `what`
-#' names it in a refusal.
+#' names it in a refusal. A study file (`what = "study"`) must also pass the
+#' seed rule (seed_problem()), checked from the text before the seed is used.
 read_study_yaml <- function(path, what = "study") {
   keep_seq <- function(x) {
     x <- as.list(x)
     attr(x, "yaml_seq") <- TRUE
     x
   }
+  text <- checked_yaml_text(path, what)
   warnings <- character()
   value <- withCallingHandlers(
-    read_checked_yaml(path, what, handlers = list(seq = keep_seq)),
+    yaml::yaml.load(text, eval.expr = FALSE, handlers = list(seq = keep_seq)),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")
     }
   )
+  if (identical(what, "study")) {
+    problem <- seed_problem(text, value)
+    if (nzchar(problem)) {
+      stop(structure(class = c("seed_refused", "yaml_refused", "error", "condition"),
+                     list(message = problem, call = NULL)))
+    }
+  }
   attr(value, "read_warnings") <- warnings
   value
+}
+
+# ---- The seed rule -----------------------------------------------------------
+#
+# sim.data reads a study file by YAML 1.2 rules; the yaml package here reads
+# it by YAML 1.1 rules. For some unquoted values the two differ silently:
+# `seed: 017` is 15 here and 17 in sim.data, `seed: 1e3` is a text here and a
+# number there. The same file must give the same study in both, so the seed
+# is checked as it is written, not as it is read: it passes only as an
+# unquoted whole number in plain digits (an optional minus, no leading zero,
+# no plus and no -0, from -2147483647 to 2147483647), or as a text in single or
+# double quotes on its own line. Other study settings are not checked here.
+
+SEED_MAX <- 2147483647
+
+# The seed's line must be found, as `seed: <value>` at the start of a line.
+seed_key_pattern <- "^seed[ \t]*:([ \t]|$)"
+# The value after the colon, with an optional comment after it.
+seed_whole_pattern <- "^[ \t]+(0|-?[1-9][0-9]*)([ \t]+#.*)?[ \t]*$"
+seed_double_pattern <- "^[ \t]+\"([^\"\\\\]|\\\\.)*\"([ \t]+#.*)?[ \t]*$"
+seed_single_pattern <- "^[ \t]+'([^']|'')*'([ \t]+#.*)?[ \t]*$"
+
+#' The problem with a study file's seed, as one sentence, or "" for none.
+#'
+#' @param text The file's text, as checked_yaml_text() gives it.
+#' @param doc The file as the yaml package read that text.
+seed_problem <- function(text, doc) {
+  if (!is.list(doc) || !("seed" %in% names(doc))) return("")
+  lines <- sub("\r$", "", strsplit(text, "\n", fixed = TRUE)[[1]])
+  hits <- grep(seed_key_pattern, lines)
+  not_found <- paste(
+    "The study file has a seed, but not as one line `seed: <value>` at the start of a line;",
+    "write it that way, as a plain whole number or as a quoted string."
+  )
+  if (length(hits) != 1L) return(not_found)
+  value <- sub(seed_key_pattern, "\\1", lines[[hits]])
+  whole <- grepl(seed_whole_pattern, value)
+  ok <- (whole && abs(as.numeric(sub(seed_whole_pattern, "\\1", value))) <= SEED_MAX) ||
+    grepl(seed_double_pattern, value) || grepl(seed_single_pattern, value)
+  if (!ok) {
+    shown <- trimws(sub("[ \t]+#.*$", "", value))
+    return(sprintf(paste(
+      "Line %d of the study file gives the seed as %s, which sim.data and this project may read differently;",
+      "write it as a plain whole number from -2147483647 to 2147483647 with no leading zero, or write it as a quoted string."
+    ), hits, if (nzchar(shown)) paste0("`", shown, "`") else "no value"))
+  }
+  # That line must be the seed the yaml package read: with its value swapped
+  # for a probe, the file must read with the probe as its seed. A line that
+  # only looks like one (inside a quoted text, say) fails this.
+  probe <- "study.portfolio seed probe"
+  lines[[hits]] <- paste0("seed: \"", probe, "\"")
+  probed <- tryCatch(suppressWarnings(yaml::yaml.load(paste0(lines, collapse = "\n"), eval.expr = FALSE)),
+                     error = function(e) NULL)
+  if (identical(doc$seed, probe) || !is.list(probed) || !identical(probed$seed, probe)) return(not_found)
+  ""
 }
 
 #' The problems in one study.yaml, each as a plain sentence.
