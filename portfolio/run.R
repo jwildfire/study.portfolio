@@ -112,6 +112,9 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
   sd <- load_sim_data(src$commit)
 
   args <- study_to_ds_args(doc)
+  # sim.data reads these itself; each must pass the plain YAML rule first.
+  raw_yaml <- list.files(raw_dir, pattern = "\\.ya?ml$", recursive = TRUE)
+  for (f in raw_yaml) checked_yaml_text(file.path(raw_dir, f), paste0("1_raw/", f, " workflow"))
   wf <- sd$ds_workflows(raw_dir)
   run <- sd$ds_run(args$params, seed = args$seed, workflows = wf)
   on.exit(sd$ds_close(run), add = TRUE)
@@ -350,7 +353,8 @@ run_layers <- function(dir, lData, quiet = TRUE) {
 
 # Reads the layer folders and every workflow's result name before anything
 # runs, and stops with every problem: a folder not in LAYER_FOLDERS, workflow
-# files workr would not run, a result name used twice or already a raw table.
+# files workr would not run, a YAML file the plain YAML rule refuses
+# (schema/yaml_guard.R), a result name used twice or already a raw table.
 layer_plan <- function(dir, taken = character()) {
   top <- if (dir.exists(dir)) sort_c(list.dirs(dir, full.names = FALSE, recursive = FALSE)) else character()
   layers <- top[grepl("^[2-5]_", top)]
@@ -374,9 +378,22 @@ layer_plan <- function(dir, taken = character()) {
                                         paste(LAYER_FOLDERS$path[-1], collapse = ", ")))
         next
       }
-      files <- sort_c(list.files(file.path(dir, folder)))
+      # Every YAML file workr may read here, its phase settings (_config.yaml)
+      # too, must pass the plain YAML rule before workr parses it.
+      files <- sort_c(list.files(file.path(dir, folder), recursive = TRUE))
+      texts <- list()
+      for (f in files[grepl("\\.ya?ml$", files)]) {
+        text <- tryCatch(checked_yaml_text(file.path(dir, folder, f), "workflow"), yaml_refused = function(e) e)
+        if (inherits(text, "yaml_refused")) {
+          problems <- c(problems, sprintf("%s: %s", file.path(folder, f), conditionMessage(text)))
+        } else {
+          texts[[f]] <- text
+        }
+      }
+      files <- files[dirname(files) == "."]
       for (f in files[is_wf(files)]) {
-        meta <- tryCatch(yaml::read_yaml(file.path(dir, folder, f))$meta, error = function(e) NULL)
+        if (is.null(texts[[f]])) next
+        meta <- tryCatch(yaml::yaml.load(texts[[f]], eval.expr = FALSE)$meta, error = function(e) NULL)
         where <- file.path(folder, f)
         if (is.null(meta$Type) || is.null(meta$ID)) {
           problems <- c(problems, sprintf("%s has no meta Type and ID, so its result has no name.", where))

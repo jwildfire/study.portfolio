@@ -87,7 +87,7 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "r
   if (!file.exists(file)) {
     stop(sprintf("There is no portfolio called `%s`: portfolio/%s.yaml does not exist.", id, id), call. = FALSE)
   }
-  pf <- read_study_yaml(file)
+  pf <- read_study_yaml(file, "portfolio")
   problems <- portfolio_problems(pf, id)
   if (length(problems)) {
     stop(paste0("portfolio/", id, ".yaml has problems:", paste0("\n- ", problems, collapse = "")), call. = FALSE)

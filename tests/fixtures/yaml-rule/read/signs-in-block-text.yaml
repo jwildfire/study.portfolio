@@ -1,0 +1,5 @@
+id: a
+sql: |
+  SELECT * FROM t
+  -- &a !b <<: ? %c
+  ---

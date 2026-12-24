@@ -91,7 +91,7 @@ seq_moved <- function(before, after, id, seq) {
 }
 
 # The SQL of a workflow's one RunSQL step.
-workflow_sql <- function(path) yaml::read_yaml(path)$steps[[1]]$params$strQuery
+workflow_sql <- function(path) read_checked_yaml(path, "workflow")$steps[[1]]$params$strQuery
 
 # The raw tables a run wrote at one snapshot, read back with dates as dates
 # and numbers as numbers, ready to give to RunSQL.
