@@ -17,6 +17,7 @@ written_yaml <- function(text, bytes = NULL) {
 test_that("each YAML shortcut is refused, naming its line and the construct", {
   want <- c(
     "anchor.yaml" = "line 2 holds an anchor (&)",
+    "anchor-after-quoted-name.yaml" = "line 2 holds an anchor (&)",
     "alias.yaml" = "line 4 holds an alias (*)",
     "tag.yaml" = "line 2 holds a tag (!)",
     "tag-local.yaml" = "line 2 holds a tag (!)",
@@ -41,7 +42,7 @@ test_that("each YAML shortcut is refused, naming its line and the construct", {
 
 test_that("the same signs in quotes, plain text, a block text or a comment are read as the yaml package reads them", {
   files <- list.files(file.path(rule_dir, "read"))
-  expect_length(files, 9)
+  expect_length(files, 10)
   # A << alone as a value is read as the text "<<", as sim.data reads it,
   # where the yaml package alone would give a merge marker.
   as_text <- c("merge-sign-value.yaml", "merge-sign-item.yaml")
@@ -54,6 +55,24 @@ test_that("the same signs in quotes, plain text, a block text or a comment are r
   }
   # A byte order mark at the very start is taken off.
   expect_identical(read_checked_yaml(file.path(rule_dir, "read", "bom-at-start.yaml")), list(id = "a", seed = 5L))
+})
+
+test_that("the rule and the yaml package agree on where a text ends: checked with yaml 2.3.12", {
+  # The rule is safe only while its scan and the yaml package's reader agree
+  # on where a text ends. That was checked with this version of the package;
+  # with any other, this test is red until the rule is checked again.
+  expect_identical(as.character(utils::packageVersion("yaml")), "2.3.12")
+  # In a list in brackets, a colon with no space after a plain word does not
+  # end the word: the & that follows is part of the text, for both.
+  plain <- file.path(rule_dir, "read", "anchor-sign-after-plain-colon.yaml")
+  expect_identical(read_checked_yaml(plain), list(id = "a", list = c("a:&x b", "c")))
+  expect_identical(yaml::yaml.load("l: {a: 1,b:&x 2}\n", eval.expr = FALSE), list(l = list(a = 1L, "b:&x 2" = NULL)))
+  # After a name in quotes the colon does end it, and the & is an anchor:
+  # the yaml package would take it as one, so the rule refuses it.
+  expect_identical(yaml::yaml.load('l: ["a":&x b]\n', eval.expr = FALSE), list(l = list(list(a = "b"))))
+  expect_match(refused_with(written_yaml("l: ['a':&x b]\n")), "line 1 holds an anchor (&)", fixed = TRUE)
+  expect_match(refused_with(written_yaml('l: {"a":&x b, c: *x}\n')), "line 1 holds an anchor (&)", fixed = TRUE)
+  expect_match(refused_with(written_yaml('l: ["a":!!str b]\n')), "line 1 holds a tag (!)", fixed = TRUE)
 })
 
 test_that("a << alone as a value is a text, and as a name a refused merge key", {

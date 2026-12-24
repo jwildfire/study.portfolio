@@ -56,9 +56,11 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2668 passing, 0 failing,
-  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2671
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2678 passing, 0 failing,
+  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2681
   passing, 0 failing, 0 skipped.
+- The YAML rule was checked with version 2.3.12 of the yaml package. A test names that version
+  and is red with any other, until the rule is checked again with it.
 - At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
   equals its raw column, and none is after the snapshot date.
 - Enrolled participants whose days on study come from the end of study date: 79 of 754 at
