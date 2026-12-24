@@ -106,7 +106,8 @@ read_study_yaml <- function(path, what = "study") {
 # is checked as it is written, not as it is read: it passes only as an
 # unquoted whole number in plain digits (an optional minus, no leading zero,
 # no plus and no -0, from -2147483647 to 2147483647), or as a text in single or
-# double quotes on its own line. Other study settings are not checked here.
+# double quotes on its own line, with no backslash inside double quotes.
+# Other study settings are not checked here.
 
 SEED_MAX <- 2147483647
 
@@ -114,7 +115,8 @@ SEED_MAX <- 2147483647
 seed_key_pattern <- "^seed[ \t]*:([ \t]|$)"
 # The value after the colon, with an optional comment after it.
 seed_whole_pattern <- "^[ \t]+(0|-?[1-9][0-9]*)([ \t]+#.*)?[ \t]*$"
-seed_double_pattern <- "^[ \t]+\"([^\"\\\\]|\\\\.)*\"([ \t]+#.*)?[ \t]*$"
+# No backslash inside double quotes: an escape is not surely read alike.
+seed_double_pattern <- "^[ \t]+\"[^\"\\\\]*\"([ \t]+#.*)?[ \t]*$"
 seed_single_pattern <- "^[ \t]+'([^']|'')*'([ \t]+#.*)?[ \t]*$"
 
 #' The problem with a study file's seed, as one sentence, or "" for none.

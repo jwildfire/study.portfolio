@@ -61,8 +61,9 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
   `seed: ...` at the start of a line. Refused, each in one sentence that names the line and the
   value: exponents (`1e3`), other bases (`0o17`, `0x1F`, `0b101`), leading zeros (`017`, `08`),
   `1,000`, `1_000`, numbers past that range, decimals, words such as `yes` or `true`, `.inf`,
-  `.nan`, `.na`, `null`, `~`, no value, an unquoted word, and a block text (`|` or `>`). A seed
-  written any other way (a quoted name, or the whole file as one mapping in braces) is refused too.
+  `.nan`, `.na`, `null`, `~`, no value, an unquoted word, a block text (`|` or `>`), and a
+  double-quoted text holding a backslash. A seed written any other way (a quoted name, or on one
+  line with other settings) is refused too.
   The check runs wherever a study file is read, so `check_study()`, the run and the build all stop
   before the seed is used. Portfolio and layer workflow files are read as before.
 - Known, and not mended here: other study settings can still read differently in sim.data. Words
@@ -73,7 +74,7 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2800 passing, 0 failing,
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2802 passing, 0 failing,
   1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). The case set is
   sim.data's own, kept outside this repository, and it still changes, so no count is given
   for a run with it: such a run compares every file in the set with sim.data's sentence for it,

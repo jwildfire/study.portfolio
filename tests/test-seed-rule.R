@@ -50,7 +50,9 @@ test_that("each seed form the two readers read differently is refused in one sen
     # no value
     "null", "Null", "NULL", "~",
     # an unquoted text: no committed study file has one
-    "abc", "seed1"
+    "abc", "seed1",
+    # a backslash inside double quotes
+    "\"\\x31\\/\"", "\"a\\nb\""
   )
   for (v in refused) {
     path <- demo_with_seed(paste("seed:", v))
