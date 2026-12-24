@@ -43,11 +43,9 @@ steps:
           s.enrolldt AS ENRLDT,
           rnd.DSSTDTC AS RANDDT,
           dm.RFXSTDTC AS TRTSDT,
-          -- SWAP at sim.data 0.4.0: TRTEDT comes from Raw_SDRGCOMP.treatment_end_dt
-          -- (through SDTM_DM.RFXENDTC). Today: Raw_SDRGCOMP.phase.
+          -- Raw_SDRGCOMP.treatment_end_dt, through SDTM_DM.RFXENDTC.
           dm.RFXENDTC AS TRTEDT,
-          -- SWAP at sim.data 0.4.0: EOSDT comes from Raw_STUDCOMP.study_end_dt
-          -- (through SDTM_DM.RFPENDTC). Today: enrollment date plus timeonstudy.
+          -- Raw_STUDCOMP.study_end_dt, through SDTM_DM.RFPENDTC.
           dm.RFPENDTC AS EOSDT,
           CASE
             WHEN s.enrollyn IS DISTINCT FROM 'Y' THEN NULL

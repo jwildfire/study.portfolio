@@ -16,17 +16,14 @@ steps:
           s.studyid || '-' || s.subjid AS USUBJID,
           s.subjid AS SUBJID,
           s.firstdosedate AS RFSTDTC,
-          -- SWAP at sim.data 0.4.0: RFENDTC becomes Raw_STUDCOMP.study_end_dt.
-          -- Today: enrollment date plus Raw_SUBJ.timeonstudy, for participants
-          -- with a Raw_STUDCOMP row (timeonstudy stops at the end of study).
-          CASE WHEN c.subjid IS NOT NULL THEN s.enrolldt + s.timeonstudy END AS RFENDTC,
+          -- Raw_STUDCOMP.study_end_dt, the last day on study; empty while the
+          -- participant is still on study (no Raw_STUDCOMP row yet).
+          c.study_end_dt AS RFENDTC,
           s.firstdosedate AS RFXSTDTC,
-          -- SWAP at sim.data 0.4.0: RFXENDTC becomes Raw_SDRGCOMP.treatment_end_dt.
-          -- Today: Raw_SDRGCOMP.phase, the day the treatment phase ended.
-          t.phase AS RFXENDTC,
-          -- SWAP at sim.data 0.4.0: RFPENDTC becomes Raw_STUDCOMP.study_end_dt.
-          -- Today: as RFENDTC.
-          CASE WHEN c.subjid IS NOT NULL THEN s.enrolldt + s.timeonstudy END AS RFPENDTC,
+          -- Raw_SDRGCOMP.treatment_end_dt, the last day of treatment.
+          t.treatment_end_dt AS RFXENDTC,
+          -- Raw_STUDCOMP.study_end_dt, as RFENDTC.
+          c.study_end_dt AS RFPENDTC,
           d.death_dt AS DTHDTC,
           CASE WHEN d.subjid IS NOT NULL THEN 'Y' END AS DTHFL,
           s.invid AS SITEID,

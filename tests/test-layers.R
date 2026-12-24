@@ -55,6 +55,40 @@ test_that("a result named like a raw table, or an unknown folder, stops the run"
   expect_error(run_layers(dir, fake_raw()), "`2_standard/2_9_other` is not a layer folder", fixed = TRUE)
 })
 
+test_that("result names that differ only in letter case stop the run before anything runs", {
+  dir <- copy_dir(layers_fixture, local_temp("layers-"))
+  # sdtm_DM against 2.1's SDTM_DM, and raw_subj against the raw table Raw_SUBJ.
+  writeLines(c("meta:", "  Type: sdtm", "  ID: DM", "steps:",
+               "  - name: workr::RunQuery", "    output: sdtm_DM",
+               "    params:", "      df: Raw_SUBJ", "      strQuery: \"SELECT subjid FROM df\""),
+             file.path(dir, "3_adam", "dm_lower.yaml"))
+  writeLines(c("meta:", "  Type: raw", "  ID: subj", "steps:",
+               "  - name: workr::RunQuery", "    output: raw_subj",
+               "    params:", "      df: Raw_SUBJ", "      strQuery: \"SELECT subjid FROM df\""),
+             file.path(dir, "3_adam", "subj_lower.yaml"))
+  err <- expect_error(run_layers(dir, fake_raw()), "cannot run")
+  expect_match(conditionMessage(err),
+               "The result names `SDTM_DM` (by 2_standard/2_1_sdtm/DM.yaml) and `sdtm_DM` (by 3_adam/dm_lower.yaml) differ only in letter case",
+               fixed = TRUE)
+  expect_match(conditionMessage(err),
+               "The result names `Raw_SUBJ` (by raw table) and `raw_subj` (by 3_adam/subj_lower.yaml) differ only in letter case",
+               fixed = TRUE)
+})
+
+test_that("a result from workr that differs only in letter case from one already taken stops the run", {
+  skip_if_not_installed("workr")
+  dir <- copy_dir(layers_fixture, local_temp("layers-"))
+  # Stands in for workr: the plan's names pass, but the first call's result
+  # comes back as raw_subj, so the run stops before 3_adam.
+  testthat::local_mocked_bindings(
+    RunProject = function(...) list("2_1_sdtm" = list(raw_subj = data.frame(a = 1)), "2_2_operations" = list()),
+    .package = "workr"
+  )
+  expect_error(run_layers(dir, fake_raw()),
+               "The result name `raw_subj` from 2_standard/2_1_sdtm differs only in letter case from `Raw_SUBJ`, which is already taken.",
+               fixed = TRUE)
+})
+
 test_that("workr alone does not catch a repeated name, which is why the run checks", {
   skip_if_not_installed("workr")
   dir <- copy_dir(file.path(layers_fixture, "2_standard"), local_temp("layers-"))

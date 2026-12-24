@@ -87,7 +87,19 @@ build_portfolio <- function(id, out = "build", root = .portfolio_root, runs = "r
   if (!file.exists(file)) {
     stop(sprintf("There is no portfolio called `%s`: portfolio/%s.yaml does not exist.", id, id), call. = FALSE)
   }
-  pf <- read_study_yaml(file)
+  # Hidden folders an earlier build of this portfolio left in `out`: an
+  # earlier build kept where it was moved aside, or a new one never moved in.
+  # They are not removed here, as this build did not make them.
+  left <- list.files(out, all.files = TRUE, no.. = TRUE)
+  left <- left[startsWith(left, paste0(".", id, "-")) &
+                 grepl("^(old|new)-[0-9a-f]+$", substring(left, nchar(id) + 3)) &
+                 dir.exists(file.path(out, left))]
+  if (length(left)) {
+    stop(sprintf("The build stopped; nothing was written. An earlier build left %s in %s: %s. Look inside, keep what you need, and remove %s before building again.",
+                 if (length(left) == 1) "a folder" else "folders", out, paste0("`", left, "`", collapse = ", "),
+                 if (length(left) == 1) "it" else "them"), call. = FALSE)
+  }
+  pf <- read_study_yaml(file, "portfolio")
   problems <- portfolio_problems(pf, id)
   if (length(problems)) {
     stop(paste0("portfolio/", id, ".yaml has problems:", paste0("\n- ", problems, collapse = "")), call. = FALSE)
@@ -239,17 +251,47 @@ read_published_run <- function(run_dir, doc, study_dir) {
       }
     }
   }
-  keys <- paste(vapply(run$tables, `[[`, character(1), "snapshot"), vapply(run$tables, `[[`, character(1), "table"))
+  # Ids that differ only in letter case count as the same: on a disk that
+  # ignores case their files would be one file.
+  snaps <- vapply(run$tables, `[[`, character(1), "snapshot")
+  tables <- vapply(run$tables, `[[`, character(1), "table")
+  keys <- paste(snaps, tolower(tables))
   for (k in unique(keys[duplicated(keys)])) {
-    stop(sprintf("runs/%s/run.json lists table `%s` twice at snapshot %s; a table id must be unique within a snapshot.",
-                 sid, sub("^\\S+ ", "", k), sub(" .*$", "", k)), call. = FALSE)
+    forms <- unique(tables[keys == k])
+    d <- snaps[keys == k][[1]]
+    if (length(forms) == 1) {
+      stop(sprintf("runs/%s/run.json lists table `%s` twice at snapshot %s; a table id must be unique within a snapshot.",
+                   sid, forms, d), call. = FALSE)
+    }
+    stop(sprintf("runs/%s/run.json lists tables %s at snapshot %s, ids that differ only in letter case; a table id must be unique within a snapshot, whatever its case.",
+                 sid, paste0("`", forms, "`", collapse = " and "), d), call. = FALSE)
+  }
+  # So do file names: two entries with the same snapshot, folder and file
+  # name, whatever its case, would be one file, and the second would
+  # overwrite the first.
+  folders <- vapply(run$tables, `[[`, character(1), "folder")
+  files <- vapply(run$tables, `[[`, character(1), "file")
+  file_keys <- paste(snaps, folders, tolower(files), sep = "/")
+  for (k in unique(file_keys[duplicated(file_keys)])) {
+    forms <- unique(files[file_keys == k])
+    at <- which(file_keys == k)[[1]]
+    where <- file.path("snapshots", snaps[[at]], folders[[at]])
+    if (length(forms) == 1) {
+      stop(sprintf("runs/%s/run.json lists the file `%s` in %s twice; each table needs a file of its own.",
+                   sid, forms, where), call. = FALSE)
+    }
+    stop(sprintf("runs/%s/run.json lists the files %s in %s, names that differ only in letter case; on a disk that ignores case they would be one file.",
+                 sid, paste0("`", forms, "`", collapse = " and "), where), call. = FALSE)
   }
   # Every table is checked against run.json here, before build/<id> is
   # touched, and every file in the run's snapshots folder must be listed, so
   # a changed or unlisted file stops the build with the last build still in
   # place.
   listed <- vapply(run$tables, function(t) file.path(t$snapshot, t$folder, t$file), character(1))
+  # Hidden files count too, apart from those in RAW_COPY_IGNORED (.DS_Store),
+  # which a Mac's Finder leaves.
   on_disk <- list.files(file.path(run_dir, "snapshots"), recursive = TRUE, all.files = TRUE, no.. = TRUE)
+  on_disk <- on_disk[!basename(on_disk) %in% RAW_COPY_IGNORED]
   for (u in setdiff(on_disk, listed)) {
     stop(sprintf("runs/%s/snapshots/%s is not listed in run.json. Run the study again.", sid, u), call. = FALSE)
   }

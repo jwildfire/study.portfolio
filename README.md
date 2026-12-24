@@ -79,25 +79,22 @@ Each folder's `README.md` lists every column, where it comes from, and what is l
 In short: no arm codes or actual treatment, no consent or birth date, no single doses, no
 severity (sim.data grades toxicity instead), and no analysis set rules beyond the three flags.
 
-### SWAP at sim.data 0.4.0
+### End dates and reported terms
 
-The snapshot tables of sim.data 0db809a hold no end of study date and no reported adverse event
-term. They hold an end of treatment date only for participants who stopped early:
-`Raw_SUBJ.drv_treatment_discontinuation_dt`, which at demo-301's 2024-12-31 snapshot equals
-`Raw_SDRGCOMP.phase` for all 77 early discontinuations; there is none for a participant who
-completed treatment. Three values are worked out from what the tables hold, each marked
-`SWAP at sim.data 0.4.0:` in its SQL:
+Since sim.data 0.4.0 the snapshot tables hold each of these directly, and the SQL reads them:
 
-1. End of study: `Raw_SUBJ.enrolldt + timeonstudy`, for participants with a `Raw_STUDCOMP` row.
-   Becomes `Raw_STUDCOMP.study_end_dt`. Used in SDTM_DM, SDTM_DS and ADaM_ADSL.
-2. End of treatment: `Raw_SDRGCOMP.phase`. Becomes `Raw_SDRGCOMP.treatment_end_dt`. Used in
-   SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE.
-3. Reported term: the coded preferred term `Raw_AE.mdrpt_nsv`. Becomes `Raw_AE.aeterm`. Used in
-   SDTM_AE and ADaM_ADAE.
+1. End of study: `Raw_STUDCOMP.study_end_dt`, the participant's last day on study. Used in
+   SDTM_DM (RFENDTC, RFPENDTC), SDTM_DS and ADaM_ADSL (EOSDT, and STUDYDUR for a participant
+   whose study has ended).
+2. End of treatment: `Raw_SDRGCOMP.treatment_end_dt`, the last day of treatment. Used in SDTM_DM
+   (RFXENDTC), SDTM_DS, SDTM_EX, ADaM_ADSL (TRTEDT, TRTDUR) and ADaM_ADAE (TRTEDT).
+3. Reported term: `Raw_AE.aeterm`, the event in the site's own words. Used in SDTM_AE and
+   ADaM_ADAE (AETERM). AEDECOD stays the coded term `Raw_AE.mdrpt_nsv`.
 
-Because of the first, ADSL's days on study equal `timeonstudy` partly by construction today; the
-tests also check the end of study against the death and withdrawal dates sim.data records
-separately.
+A snapshot holds a `Raw_STUDCOMP` or `Raw_SDRGCOMP` row only once it is entered, so a participant
+still on study or on treatment has no end date. The tests check every end date against its raw
+column, and the end of study against `Raw_SUBJ.timeonstudy` and the death and withdrawal dates
+sim.data records separately.
 
 ## demo-301's adverse event counts and rate
 
@@ -118,7 +115,9 @@ demo-301's reporting layer reads the ADaM datasets only.
 - The tests run gsm's own route on the same raw tables (gsm.mapping's AE and SUBJ mappings, then
   the published kri0001.yaml, kept unmodified in `tests/fixtures/gsm.kri/`) and check that the
   numerator, denominator, metric, score and flag are identical for every site at both snapshots,
-  with no tolerance. They also check that the ARD's counts and days equal the metric's input,
+  with no tolerance. For a participant whose study has ended the two denominators come from
+  different columns (`Raw_STUDCOMP.study_end_dt` for the ADaM route, `Raw_SUBJ.timeonstudy` for
+  gsm's), so there the match is a check that the two agree. They also check that the ARD's counts and days equal the metric's input,
   and that a route that drops the sites with no adverse event is caught.
 - Each folder's `README.md` lists the columns, and the metrics folder says how the tables are
   named.
@@ -138,6 +137,15 @@ the build needs git for the commit it records.
 - Or from R: `source("schema/check.R"); check_study("studies/demo-301/study.yaml")` returns
   `TRUE` invisibly, or stops with each problem as its own sentence. With `error = FALSE` it
   returns the problems instead.
+- Before any study file, portfolio file or layer workflow file is parsed, it must pass the plain
+  YAML rule in `schema/yaml_guard.R`, which is sim.data's rule for its own study files: no
+  anchors (`&`), aliases (`*`), tags (`!`), merge keys (`<<`), lists or mappings used as names
+  (`?`), `%` directive lines, second documents, byte order marks past the very start, or escaped
+  NULs; at most 1,000,000 bytes and 100 levels. The same signs in quotes, plain text, a block
+  text or a comment are fine. A refusal names the line and the construct. The rule does not make
+  a workflow file safe to run: workflow files are code, and their SQL runs as written. The one
+  more thing refused in layers 2 to 5 is a text value that starts with `expr(` or `exprs(`, which
+  workr would run as R code.
 - Build a portfolio's index into `build/` (ignored by git):
 
   ```sh
@@ -149,7 +157,10 @@ the build needs git for the commit it records.
   `studies/<id>/snapshots/`, and `studies/<id>/index.json` listing each snapshot, folder and
   table with its rows, columns, size and sha256. Folder ids are `raw`, `sdtm`, `operations`,
   `adam`, `ard`, `metrics`, `results` and `displays`; only folders with tables are listed. The
-  build stops if a copied table does not match the sha256 in `run.json`.
+  build stops if a copied table does not match the sha256 in `run.json`. It also stops, and
+  removes nothing, if an earlier build left a hidden `.<id>-old-*` or `.<id>-new-*` folder in
+  `build/`: that is an earlier build kept aside when the new one could not be moved in, or a new
+  one a crash left behind. Look inside, keep what you need, and remove it before building again.
 - Run the tests:
 
   ```sh

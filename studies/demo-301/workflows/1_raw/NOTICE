@@ -1,5 +1,5 @@
 The files in this folder, apart from NOTICE and SOURCE.json, are copied unchanged from jwildfire/sim.data
-(https://github.com/jwildfire/sim.data), folder inst/workflows, at commit 0db809af251fed9df54650badfb7067b71928425.
+(https://github.com/jwildfire/sim.data), folder inst/workflows, at commit 2f4a7f2ce326e6ae6a08a362f43f925c0617b29f.
 They are licensed under the Apache License, Version 2.0. sim.data's own NOTICE follows, unchanged.
 
 ----

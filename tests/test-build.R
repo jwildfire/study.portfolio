@@ -36,7 +36,7 @@ test_that("the build stops on a missing or failing study, and on a bad portfolio
              file.path(root, "portfolio", "q.yaml"))
   err <- expect_error(build_portfolio("q", out = out, root = root))
   expect_match(conditionMessage(err), "does not know: `phase`", fixed = TRUE)
-  expect_match(conditionMessage(err), "is named `q.yaml`|lists `a` more than once")
+  expect_match(conditionMessage(err), "`studies` lists `a` more than once.", fixed = TRUE)
   expect_error(build_portfolio("none", out = out, root = root), "There is no portfolio called `none`")
 })
 

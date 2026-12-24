@@ -79,14 +79,15 @@ test_that("the test copy of gsm.kri's kri0001.yaml is byte for byte the publishe
   expect_equal(meta$commit, src$commit)
 })
 
-# What this test does and does not show. Both routes read the same raw
-# days-on-study column (Raw_SUBJ.timeonstudy, through ADaM_ADSL.STUDYDUR on one
-# side and gsm.mapping's SUBJ mapping on the other) and make the same gsm.core
-# calls. So it is a plumbing test: it catches lost or doubled event rows, a
-# wrong site column, a wrong enrolled filter or a wrong mapping. It is not a
-# second check of gsm's method. When sim.data 0.4.0 brings a real end of study
-# date, STUDYDUR will come from that date and the identical denominator
-# expected here will need to change, by design.
+# What this test does and does not show. Both routes make the same gsm.core
+# calls, so it is not a second check of gsm's method. It catches lost or
+# doubled event rows, a wrong site column, a wrong enrolled filter or a wrong
+# mapping. The denominators come from different columns for a participant
+# whose study has ended: gsm.mapping's SUBJ mapping reads
+# Raw_SUBJ.timeonstudy, while ADaM_ADSL.STUDYDUR is Raw_STUDCOMP.study_end_dt
+# minus the enrollment date. So for them the identical denominator is a real
+# check that the two raw columns agree, not true by construction. For a
+# participant still on study both routes read Raw_SUBJ.timeonstudy.
 test_that("the ADaM route of KRI 0001 is identical to gsm's own route from raw, site by site, at both snapshots", {
   skip_without_sim_data()
   skip_without_gsm()
@@ -96,6 +97,11 @@ test_that("the ADaM route of KRI 0001 is identical to gsm's own route from raw, 
     g <- gsm_route(raw_of(tb))
     adam_sum <- tb$Analysis_kri0001_Summary
     sites <- unique(tb$ADaM_ADSL$SITEID[tb$ADaM_ADSL$ENRLFL == "Y"])
+    # Enrolled participants whose days on study come from the end of study
+    # date: 79 of 754 at the first snapshot, 737 of 754 at the second.
+    ended <- tb$ADaM_ADSL$ENRLFL == "Y" & !is.na(tb$ADaM_ADSL$EOSDT)
+    expect_equal(sum(ended), c("2024-06-30" = 79L, "2024-12-31" = 737L)[[d]], info = d)
+    expect_equal(sum(tb$ADaM_ADSL$ENRLFL == "Y"), 754L, info = d)
     # Every site with an enrolled participant is compared, the zero event sites among them.
     expect_setequal(adam_sum$GroupID, sites)
     expect_gt(sum(adam_sum$Numerator == 0), 0)

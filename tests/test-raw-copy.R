@@ -1,8 +1,8 @@
 test_that("demo-301's copy of sim.data's workflows matches its SOURCE.json", {
   src <- check_raw_copy(raw_copy_dir)
   expect_equal(src$repository, "jwildfire/sim.data")
-  expect_equal(src$commit, "0db809af251fed9df54650badfb7067b71928425")
-  expect_equal(src$tree, "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d")
+  expect_equal(src$commit, "2f4a7f2ce326e6ae6a08a362f43f925c0617b29f")
+  expect_equal(src$tree, "6196146664b9961acfb2a0f55992229d66666c96")
   expect_equal(src$path, "inst/workflows")
   expect_equal(src$license, "Apache-2.0")
   expect_length(check_raw_copy(raw_copy_dir, error = FALSE), 0)
@@ -37,12 +37,12 @@ test_that("the copy check fails on a changed, an added or a missing file", {
 
 test_that("the copy's tree hash is worked out from its bytes", {
   files <- raw_copy_files(raw_copy_dir)
-  expect_equal(git_tree_id(raw_copy_dir, files), "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d")
+  expect_equal(git_tree_id(raw_copy_dir, files), "6196146664b9961acfb2a0f55992229d66666c96")
   # The same bytes under another name make another tree.
   copy <- copy_dir(raw_copy_dir, local_temp("raw-copy-"))
   file.rename(file.path(copy, "README.md"), file.path(copy, "README.txt"))
   renamed <- sort_c(sub("README.md", "README.txt", files, fixed = TRUE))
-  expect_false(identical(git_tree_id(copy, renamed), "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d"))
+  expect_false(identical(git_tree_id(copy, renamed), "6196146664b9961acfb2a0f55992229d66666c96"))
 })
 
 test_that("the copy matches the clone of sim.data, when there is one", {

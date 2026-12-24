@@ -40,8 +40,8 @@ test_that("lock.json has the fields the brief names, and no time or machine path
   expect_equal(names(lock), c("format", "study_id", "seed", "sim_data", "tables"))
   expect_equal(lock$study_id, "tiny-1")
   expect_equal(lock$seed, 7)
-  expect_equal(lock$sim_data$commit, "0db809af251fed9df54650badfb7067b71928425")
-  expect_equal(lock$sim_data$tree, "d3f92c4a7cf9c6e738a7546c52c5c6bdb5efb62d")
+  expect_equal(lock$sim_data$commit, "2f4a7f2ce326e6ae6a08a362f43f925c0617b29f")
+  expect_equal(lock$sim_data$tree, "6196146664b9961acfb2a0f55992229d66666c96")
   for (e in lock$tables) expect_equal(names(e), c("table", "snapshot", "rows", "columns", "sha256"))
   expect_equal(unique(vapply(lock$tables, `[[`, "", "snapshot")), c("2024-03-31", "2024-06-30"))
   expect_false(grepl(a$root, txt, fixed = TRUE))
@@ -344,6 +344,25 @@ test_that("the build stops on a file in the run that run.json does not list", {
   })
   expect_match(conditionMessage(err), "runs/tiny-1/snapshots/2024-06-30/3_adam/Extra.csv is not listed in run.json",
                fixed = TRUE)
+  # A hidden file is caught the same way.
+  err <- build_after_break(r, function(run_dir) {
+    writeLines("x", file.path(run_dir, "snapshots", "2024-06-30", "3_adam", ".Extra.csv"))
+  })
+  expect_match(conditionMessage(err), "runs/tiny-1/snapshots/2024-06-30/3_adam/.Extra.csv is not listed in run.json",
+               fixed = TRUE)
+})
+
+test_that("a .DS_Store in the run's snapshots is ignored, as in the raw copy", {
+  skip_without_sim_data()
+  expect_true(".DS_Store" %in% RAW_COPY_IGNORED)
+  r <- tiny("layers", layers = TRUE)
+  run_dir <- copy_run(r)
+  writeLines("x", file.path(run_dir, "snapshots", ".DS_Store"))
+  writeLines("x", file.path(run_dir, "snapshots", "2024-06-30", "3_adam", ".DS_Store"))
+  out <- local_temp("build-")
+  suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  built <- list.files(file.path(out, "tiny"), recursive = TRUE, all.files = TRUE)
+  expect_false(any(basename(built) == ".DS_Store"))
 })
 
 test_that("the build stops when a table id is listed twice in one snapshot", {
@@ -362,6 +381,82 @@ test_that("the build stops when a table id is listed twice in one snapshot", {
     file.copy(file.path(run_dir, "snapshots", "2024-06-30", "3_adam", "ADaM_ADSL.csv"), to)
   })
   expect_match(conditionMessage(err), "lists table `ADaM_ADSL` twice at snapshot 2024-06-30", fixed = TRUE)
+})
+
+test_that("the build stops when two table ids in one snapshot differ only in letter case", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      i <- which(vapply(run$tables, function(t) t$table == "ADaM_ADSL" && t$snapshot == "2024-06-30", logical(1)))
+      dup <- run$tables[[i]]
+      dup$table <- "ADAM_ADSL"
+      dup$folder <- "4_reporting/4_1_ard"
+      dup$file <- "ADAM_ADSL.csv"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+    to <- file.path(run_dir, "snapshots", "2024-06-30", "4_reporting", "4_1_ard")
+    dir.create(to, recursive = TRUE)
+    file.copy(file.path(run_dir, "snapshots", "2024-06-30", "3_adam", "ADaM_ADSL.csv"), file.path(to, "ADAM_ADSL.csv"))
+  })
+  expect_match(conditionMessage(err),
+               "lists tables `ADaM_ADSL` and `ADAM_ADSL` at snapshot 2024-06-30, ids that differ only in letter case",
+               fixed = TRUE)
+})
+
+test_that("the build stops when two entries of run.json would write one file", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  pick <- function(run) which(vapply(run$tables, function(t) t$table == "ADaM_ADSL" && t$snapshot == "2024-06-30", logical(1)))
+  # A second table id whose file name differs from ADaM_ADSL.csv only in case.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      dup <- run$tables[[pick(run)]]
+      dup$table <- "ADaM_ADSL_2"
+      dup$file <- "adam_adsl.csv"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+  })
+  expect_match(conditionMessage(err),
+               "lists the files `ADaM_ADSL.csv` and `adam_adsl.csv` in snapshots/2024-06-30/3_adam, names that differ only in letter case",
+               fixed = TRUE)
+  # And the same file name twice.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      dup <- run$tables[[pick(run)]]
+      dup$table <- "ADaM_ADSL_2"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+  })
+  expect_match(conditionMessage(err), "lists the file `ADaM_ADSL.csv` in snapshots/2024-06-30/3_adam twice", fixed = TRUE)
+})
+
+test_that("a 1_raw YAML file the rule refuses stops the run before sim.data reads the folder", {
+  skip_without_sim_data()
+  root <- tiny_root()
+  raw <- file.path(root, "studies", "tiny-1", "workflows", "1_raw")
+  # A made-up file with an anchor, added to the copy. SOURCE.json is remade
+  # for it (same commit, its sha256 and the new tree hash), as make_raw_copy()
+  # would, so the copy check passes and the YAML rule is what stops the run.
+  writeLines(c("note: &n a", "other: *n"), file.path(raw, "reference", "anchored.yaml"))
+  src <- jsonlite::read_json(file.path(raw, "SOURCE.json"))
+  src$files[["reference/anchored.yaml"]] <- sha256_file(file.path(raw, "reference", "anchored.yaml"))
+  src$files <- src$files[sort_c(names(src$files))]
+  src$tree <- git_tree_id(raw, raw_copy_files(raw))
+  write_json_file(src, file.path(raw, "SOURCE.json"))
+  expect_length(check_raw_copy(raw, error = FALSE), 0)
+  # sim.data is loaded as the run loads it, and its reader is replaced, so a
+  # run that got past the rule would stop with "sim.data read the folder".
+  load_sim_data(src$commit)
+  testthat::local_mocked_bindings(ds_workflows = function(...) stop("sim.data read the folder"), .package = "sim.data")
+  out <- file.path(root, "runs")
+  err <- expect_error(run_study("tiny-1", out = out, root = root, quiet = TRUE), class = "yaml_refused")
+  expect_identical(conditionMessage(err),
+                   "The 1_raw/reference/anchored.yaml workflow file could not be read: line 1 holds an anchor (&); write the value out at each place, or put a text that starts with & in quotes.")
+  expect_false(dir.exists(out))
 })
 
 test_that("a build that fails while copying leaves the earlier build byte for byte", {
@@ -400,6 +495,68 @@ test_that("a build that fails while copying leaves the earlier build byte for by
   # And a good build afterwards still replaces it.
   suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
   expect_equal(list.files(out, all.files = TRUE, no.. = TRUE), "tiny")
+})
+
+test_that("when the new build cannot be moved in, the earlier one is put back, or kept aside and named", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  run_dir <- copy_run(r)
+  out <- local_temp("build-")
+  build <- function() build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir))
+  suppressMessages(build())
+  # Each file's sha256, by its path inside the folder.
+  sums_in <- function(d) {
+    f <- list.files(d, recursive = TRUE, all.files = TRUE)
+    stats::setNames(vapply(file.path(d, f), sha256_file, character(1)), f)
+  }
+  before <- sums_in(file.path(out, "tiny"))
+  expect_gt(length(before), 5)
+  # build_portfolio() finds file.rename() in the global environment first.
+  withr::defer(if (exists("file.rename", envir = globalenv(), inherits = FALSE)) rm("file.rename", envir = globalenv()))
+  fail_moving <- function(pattern) {
+    assign("file.rename", function(from, to) {
+      if (grepl(pattern, basename(from))) return(FALSE)
+      base::file.rename(from, to)
+    }, envir = globalenv())
+  }
+  # The new build cannot be moved in: the earlier one is put back, byte for byte.
+  fail_moving("^[.]tiny-new-")
+  expect_error(suppressMessages(build()), "could not move the new build into .*; the earlier build is unchanged\\.$")
+  expect_equal(sums_in(file.path(out, "tiny")), before)
+  expect_equal(list.files(out, all.files = TRUE, no.. = TRUE), "tiny")
+  # Nor can the earlier one be put back: it is kept aside, and the message names it.
+  fail_moving("^[.]tiny-(new|old)-")
+  err <- expect_error(suppressMessages(build()), "the earlier build is kept at")
+  rm("file.rename", envir = globalenv())
+  kept <- list.files(out, pattern = "^[.]tiny-old-", all.files = TRUE)
+  expect_length(kept, 1)
+  expect_match(conditionMessage(err), kept, fixed = TRUE)
+  expect_false(dir.exists(file.path(out, "tiny")))
+  expect_equal(sums_in(file.path(out, kept)), before)
+  # The next build stops and names the folder left behind, and removes nothing.
+  err <- expect_error(build(), "An earlier build left a folder in")
+  expect_match(conditionMessage(err), paste0("`", kept, "`"), fixed = TRUE)
+  expect_equal(list.files(out, all.files = TRUE, no.. = TRUE), kept)
+  expect_equal(sums_in(file.path(out, kept)), before)
+  # A new build left behind by a crash is named the same way.
+  dir.create(file.path(out, ".tiny-new-1a2b"))
+  err <- expect_error(build(), "An earlier build left folders in")
+  expect_match(conditionMessage(err), "`.tiny-new-1a2b`", fixed = TRUE)
+  # Once they are cleared away by hand, the build runs again.
+  unlink(file.path(out, c(kept, ".tiny-new-1a2b")), recursive = TRUE)
+  suppressMessages(build())
+  expect_equal(sums_in(file.path(out, "tiny")), before)
+})
+
+test_that("a hidden folder of another portfolio, or not of a build's own form, does not stop the build", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  run_dir <- copy_run(r)
+  out <- local_temp("build-")
+  dir.create(out)
+  for (d in c(".tinyx-old-1a2b", ".tiny-old-notes", ".tiny-other-1a2b")) dir.create(file.path(out, d))
+  suppressMessages(build_portfolio("tiny", out = out, root = r$root, runs = dirname(run_dir)))
+  expect_setequal(list.files(out, all.files = TRUE, no.. = TRUE), c("tiny", ".tinyx-old-1a2b", ".tiny-old-notes", ".tiny-other-1a2b"))
 })
 
 test_that("the build refuses a run made with other treatment codes", {

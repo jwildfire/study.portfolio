@@ -1,0 +1,4 @@
+id: a
+base:
+  x: 1
+other: *b

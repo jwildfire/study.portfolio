@@ -112,6 +112,9 @@ run_study <- function(id, out = "runs", treatment_codes = NULL, root = .portfoli
   sd <- load_sim_data(src$commit)
 
   args <- study_to_ds_args(doc)
+  # sim.data reads these itself; each must pass the plain YAML rule first.
+  raw_yaml <- list.files(raw_dir, pattern = "\\.ya?ml$", recursive = TRUE)
+  for (f in raw_yaml) checked_yaml_text(file.path(raw_dir, f), paste0("1_raw/", f, " workflow"))
   wf <- sd$ds_workflows(raw_dir)
   run <- sd$ds_run(args$params, seed = args$seed, workflows = wf)
   on.exit(sd$ds_close(run), add = TRUE)
@@ -317,7 +320,9 @@ blind_tables <- function(snapshots) {
 #' silently replaces the earlier one. So before anything runs, every
 #' workflow's result name is read and the run stops if a name is used twice,
 #' or is the name of a raw table; each call's results are checked again as
-#' they are added.
+#' they are added. Names that differ only in letter case count as the same:
+#' on a disk that ignores case their files would be one file, and the second
+#' would overwrite the first.
 #'
 #' @param dir A study's workflows folder.
 #' @param lData The raw tables, named.
@@ -337,9 +342,16 @@ run_layers <- function(dir, lData, quiet = TRUE) {
     }) else call()
     for (ph in names(res)) {
       folder <- if (length(phases)) file.path(layer, ph) else layer
-      clash <- intersect(names(res[[ph]]), names(lData))
+      # Names that differ only in letter case clash too: on a disk that
+      # ignores case their files would be one file.
+      clash <- names(res[[ph]])[tolower(names(res[[ph]])) %in% tolower(names(lData))]
       if (length(clash)) {
-        stop(sprintf("The result name `%s` from %s is already taken. The run stopped.", clash[[1]], folder), call. = FALSE)
+        taken_as <- names(lData)[match(tolower(clash[[1]]), tolower(names(lData)))]
+        if (identical(taken_as, clash[[1]])) {
+          stop(sprintf("The result name `%s` from %s is already taken. The run stopped.", clash[[1]], folder), call. = FALSE)
+        }
+        stop(sprintf("The result name `%s` from %s differs only in letter case from `%s`, which is already taken. The run stopped.",
+                     clash[[1]], folder, taken_as), call. = FALSE)
       }
       lData <- c(lData, res[[ph]])
       out[[folder]] <- res[[ph]]
@@ -350,13 +362,18 @@ run_layers <- function(dir, lData, quiet = TRUE) {
 
 # Reads the layer folders and every workflow's result name before anything
 # runs, and stops with every problem: a folder not in LAYER_FOLDERS, workflow
-# files workr would not run, a result name used twice or already a raw table.
+# files workr would not run, a YAML file the plain YAML rule refuses
+# (schema/yaml_guard.R), a text value workr would run as R code (see
+# runs_as_code()), a result name used twice or already a raw table, whatever
+# its letter case.
 layer_plan <- function(dir, taken = character()) {
   top <- if (dir.exists(dir)) sort_c(list.dirs(dir, full.names = FALSE, recursive = FALSE)) else character()
   layers <- top[grepl("^[2-5]_", top)]
   problems <- character()
   phases <- list()
-  names_seen <- stats::setNames(rep("raw table", length(taken)), taken)
+  # Keyed by the lower-cased name: where it was seen, and how it was written.
+  names_seen <- stats::setNames(rep("raw table", length(taken)), tolower(taken))
+  forms_seen <- stats::setNames(taken, tolower(taken))
   is_wf <- function(f) grepl("\\.ya?ml$", f) & !grepl("^_", basename(f))
   for (layer in layers) {
     subs <- sort_c(list.dirs(file.path(dir, layer), full.names = FALSE, recursive = FALSE))
@@ -374,20 +391,44 @@ layer_plan <- function(dir, taken = character()) {
                                         paste(LAYER_FOLDERS$path[-1], collapse = ", ")))
         next
       }
-      files <- sort_c(list.files(file.path(dir, folder)))
+      # Every YAML file workr may read here, its phase settings (_config.yaml)
+      # too, must pass the plain YAML rule before workr parses it.
+      files <- sort_c(list.files(file.path(dir, folder), recursive = TRUE))
+      texts <- list()
+      for (f in files[grepl("\\.ya?ml$", files)]) {
+        text <- tryCatch(checked_yaml_text(file.path(dir, folder, f), "workflow"), yaml_refused = function(e) e)
+        if (inherits(text, "yaml_refused")) {
+          problems <- c(problems, sprintf("%s: %s", file.path(folder, f), conditionMessage(text)))
+          next
+        }
+        texts[[f]] <- text
+        parsed <- tryCatch(yaml::yaml.load(text, eval.expr = FALSE), error = function(e) NULL)
+        code <- runs_as_code(parsed)
+        if (length(code)) {
+          problems <- c(problems, sprintf("%s holds a text that workr would run as R code: `%s`. A value may not start with expr( or exprs(.",
+                                          file.path(folder, f), code[[1]]))
+        }
+      }
+      files <- files[dirname(files) == "."]
       for (f in files[is_wf(files)]) {
-        meta <- tryCatch(yaml::read_yaml(file.path(dir, folder, f))$meta, error = function(e) NULL)
+        if (is.null(texts[[f]])) next
+        meta <- tryCatch(yaml::yaml.load(texts[[f]], eval.expr = FALSE)$meta, error = function(e) NULL)
         where <- file.path(folder, f)
         if (is.null(meta$Type) || is.null(meta$ID)) {
           problems <- c(problems, sprintf("%s has no meta Type and ID, so its result has no name.", where))
           next
         }
         nm <- paste(meta$Type, meta$ID, sep = "_")
-        if (nm %in% names(names_seen)) {
+        key <- tolower(nm)
+        if (!key %in% names(names_seen)) {
+          names_seen[[key]] <- where
+          forms_seen[[key]] <- nm
+        } else if (identical(forms_seen[[key]], nm)) {
           problems <- c(problems, sprintf("The result name `%s` is used twice: by %s and by %s. Each workflow's Type and ID must make a name no other workflow or raw table has.",
-                                          nm, names_seen[[nm]], where))
+                                          nm, names_seen[[key]], where))
         } else {
-          names_seen[[nm]] <- where
+          problems <- c(problems, sprintf("The result names `%s` (by %s) and `%s` (by %s) differ only in letter case; on a disk that ignores case they would be one file. Each workflow's Type and ID must make a name no other workflow or raw table has, whatever its case.",
+                                          forms_seen[[key]], names_seen[[key]], nm, where))
         }
       }
     }
@@ -396,6 +437,17 @@ layer_plan <- function(dir, taken = character()) {
     stop(paste0("The layers in ", dir, " cannot run:", paste0("\n- ", problems, collapse = "")), call. = FALSE)
   }
   list(layers = layers, phases = phases)
+}
+
+# The text values in `x`, a parsed workflow file, that workr would run as R
+# code. workr 1.1.0's RunStep() evaluates a text parameter that, after white
+# space, starts with expr(, exprs(, rlang::expr( or rlang::exprs(. Every value
+# at every level is looked at, not only a step's params, so nothing moved
+# elsewhere in the file slips by. Names are not looked at: workr runs values.
+runs_as_code <- function(x) {
+  if (is.list(x)) return(unlist(lapply(unname(x), runs_as_code), use.names = FALSE))
+  if (!is.character(x)) return(character())
+  x[!is.na(x) & grepl("^(rlang::)?exprs?\\(", trimws(x, which = "left"))]
 }
 
 #' A table as CSV text, the same bytes on every machine.

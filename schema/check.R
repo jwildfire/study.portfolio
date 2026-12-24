@@ -13,6 +13,11 @@
 # id matching the folder when the file is studies/<id>/study.yaml, and
 # `protocol.study_id`, when given, equal to the id.
 #
+# Before the yaml package reads a file, it must pass the plain YAML rule of
+# yaml_guard.R (sourced below): no anchors, aliases, tags, merge keys,
+# complex keys, directives or second documents, within a size and a depth
+# limit. It is sim.data's rule for its own study files.
+#
 # Needs the R packages yaml and jsonlite.
 
 # The folder this script sits in, found when it is sourced or run by Rscript.
@@ -32,6 +37,8 @@
   if (is.null(dir)) dir <- normalizePath("schema", mustWork = FALSE)
   dir
 })
+
+source(file.path(.check_dir, "yaml_guard.R"), local = environment())
 
 # The JSON Schema keywords this check applies. Annotations are read and
 # ignored. A test fails if the schema uses any keyword missing from both lists,
@@ -60,8 +67,10 @@ study_schema <- function(path = file.path(.check_dir, "study.schema.json")) {
   jsonlite::read_json(path, simplifyVector = FALSE)
 }
 
-#' Read a YAML file, keeping lists (sequences) apart from single values.
-read_study_yaml <- function(path) {
+#' Read a YAML file, keeping lists (sequences) apart from single values. The
+#' file must pass the plain YAML rule first (checked_yaml_text()); `what`
+#' names it in a refusal.
+read_study_yaml <- function(path, what = "study") {
   keep_seq <- function(x) {
     x <- as.list(x)
     attr(x, "yaml_seq") <- TRUE
@@ -69,11 +78,7 @@ read_study_yaml <- function(path) {
   }
   warnings <- character()
   value <- withCallingHandlers(
-    yaml::yaml.load(
-      paste(readLines(path, encoding = "UTF-8", warn = FALSE), collapse = "\n"),
-      handlers = list(seq = keep_seq),
-      eval.expr = FALSE
-    ),
+    read_checked_yaml(path, what, handlers = list(seq = keep_seq)),
     warning = function(w) {
       warnings <<- c(warnings, conditionMessage(w))
       invokeRestart("muffleWarning")
@@ -91,6 +96,9 @@ study_problems <- function(path, schema = study_schema()) {
     return(sprintf("There is no file at %s.", path))
   }
   doc <- tryCatch(read_study_yaml(path), error = function(e) e)
+  if (inherits(doc, "yaml_refused")) {
+    return(conditionMessage(doc))
+  }
   if (inherits(doc, "error")) {
     return(sprintf("The file is not valid YAML: %s.", sub("[.]$", "", conditionMessage(doc))))
   }

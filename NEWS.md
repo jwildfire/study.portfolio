@@ -1,3 +1,88 @@
+# study.portfolio 0.5.0
+
+demo-301 runs on sim.data 0.4.0, whose snapshots hold the end of study date, the end of treatment
+date and the reported adverse event term. The SDTM and ADaM tables now read them directly.
+
+## What it adds
+
+- `studies/demo-301/workflows/1_raw/` is remade with `make_raw_copy()` from sim.data 0.4.0
+  (commit 2f4a7f2, tag v0.4.0; `inst/workflows` tree 6196146664b9961acfb2a0f55992229d66666c96,
+  66 files: one new, `reference/ae_reported_terms.yaml`, and six changed). demo-301's study.yaml,
+  the tiny-1 test study, `lock.json` and `manifest.csv` pin the new commit.
+- The three values worked out while sim.data lacked them are now read from the raw tables:
+  - end of study: `Raw_STUDCOMP.study_end_dt`, in SDTM_DM RFENDTC and RFPENDTC, SDTM_DS's end of
+    study row, and ADaM_ADSL EOSDT and STUDYDUR;
+  - end of treatment: `Raw_SDRGCOMP.treatment_end_dt`, in SDTM_DM RFXENDTC, SDTM_DS's end of
+    treatment row, SDTM_EX EXENDTC, ADaM_ADSL TRTEDT and TRTDUR, and ADaM_ADAE TRTEDT;
+  - reported term: `Raw_AE.aeterm`, in SDTM_AE and ADaM_ADAE AETERM. AEDECOD stays the coded
+    term.
+  The `SWAP at sim.data 0.4.0` markers are gone, and the root README and both layer READMEs say
+  where each value comes from now. No table or column is added, removed or renamed; AETOXGR
+  stays, and there is no AESEV.
+- Only three raw tables change, each by one column at the end: Raw_AE (`aeterm`), Raw_SDRGCOMP
+  (`treatment_end_dt`) and Raw_STUDCOMP (`study_end_dt`). Their rows are the same.
+- Of the later tables only SDTM_AE and ADaM_ADAE change (AETERM). SDTM_DM, SDTM_DS, SDTM_EX,
+  ADaM_ADSL, ARD_AE_COUNTS and the five metric tables are byte for byte as before: the new end
+  dates equal the ones worked out before.
+- The test of the metric against gsm's own route now says that, for a participant whose study
+  has ended, the two denominators come from different raw columns, so the match is a check that
+  they agree rather than true by construction.
+- The clone comparison test uses `SIM_DATA_PATH` when it names a git clone, and the test of
+  demo-301's sim.data settings reads them from the study's own copy, so neither skips without
+  `.deps/sim.data`.
+- YAML shortcuts are refused before a file is parsed. A study file, a portfolio file and every
+  layer workflow file (a phase's `_config.yaml` too, and the 1_raw files before sim.data reads
+  them) must first pass the plain YAML rule in `schema/yaml_guard.R`: no anchors, aliases, tags,
+  merge keys, lists or mappings used as names, `%` directive lines, second documents, byte order
+  marks past the very start, or escaped NULs; at most 1,000,000 bytes, checked before the file is
+  read, and at most 100 levels. The same signs in quotes, plain text, a block text or a comment
+  are fine. A refusal names the line and the construct in one sentence. The rule is sim.data's,
+  ported from its `R/yaml.R` under the Apache License 2.0; `schema/yaml_guard.R` says so. A `<<`
+  alone as a value (`a: <<`, `- <<`) is read as the text `<<`, as sim.data reads it, and an empty
+  file is read with no warning.
+- A text value in a layer workflow file that starts with `expr(`, `exprs(`, `rlang::expr(` or
+  `rlang::exprs(` is refused before anything runs, at any level of the file: workr runs such a
+  parameter as R code. The YAML rule does not cover the rest: workflow files are code, and their
+  SQL runs as written.
+- Result names in layers 2 to 5 that differ only in letter case, from each other or from a raw
+  table, stop the run before anything runs and name both forms: on a disk that ignores case the
+  second file would overwrite the first.
+- The build stops when an earlier build left a hidden `.<id>-old-*` or `.<id>-new-*` folder in the
+  build folder, names each one, and removes nothing.
+- Table ids in a run that differ only in letter case stop the build, as a repeated id does. So
+  do two entries of run.json with the same snapshot, folder and file name, whatever its case.
+- A hidden file in a run's snapshots that run.json does not list stops the build; a `.DS_Store`,
+  as in the raw copy, is ignored.
+
+## How it was checked
+
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2681 passing, 0 failing,
+  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). The case set is
+  sim.data's own, kept outside this repository, and it still changes, so no count is given
+  for a run with it: such a run compares every file in the set with sim.data's sentence for it.
+- The YAML rule was checked with version 2.3.12 of the yaml package. A test names that version
+  and is red with any other, until the rule is checked again with it.
+- At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
+  equals its raw column, and none is after the snapshot date.
+- Enrolled participants whose days on study come from the end of study date: 79 of 754 at
+  2024-06-30, 737 of 754 at 2024-12-31. The metric still matches gsm's own route for all 150
+  sites at both snapshots, with `expect_identical` and no tolerance.
+- AETERM equals `Raw_AE.aeterm` and AEDECOD `mdrpt_nsv`. They differ in 504 of 707 events at
+  2024-06-30 and 1489 of 2118 at 2024-12-31.
+- Of the 707 events in both snapshots, one event's AETOXGR rises from the first to the second and
+  none falls; the tests allow a rise and refuse a fall, in SDTM_AE and ADaM_ADAE.
+- `check_raw_copy()` and `compare_raw_copy_to_clone()` pass against the v0.4.0 clone.
+- A fresh run gives the committed `lock.json`, byte for byte.
+- Each refused construct has a made-up file in `tests/fixtures/yaml-rule/refused/`, and the same
+  signs in harmless places one in `read/`. A file of ten lines that stands for a billion values,
+  built in the test, is refused at its first line in under two seconds; padded to the size limit
+  with the anchor at its end, in under ten.
+- With `STUDY_PORTFOLIO_YAML_CASES` set to a folder of sim.data's own YAML test cases, every
+  refused file is refused with sim.data's sentence and every other file is read.
+- The put-back path of the build is tested: when the new build cannot be moved in, the earlier
+  one is put back byte for byte; when that fails too, it is kept aside, the message names it, and
+  the next build stops and names it.
+
 # study.portfolio 0.4.0
 
 demo-301's first reporting tables: adverse event counts by site, and gsm's adverse event rate
