@@ -37,17 +37,27 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
   marks past the very start, or escaped NULs; at most 1,000,000 bytes, checked before the file is
   read, and at most 100 levels. The same signs in quotes, plain text, a block text or a comment
   are fine. A refusal names the line and the construct in one sentence. The rule is sim.data's,
-  ported from its `R/yaml.R` under the Apache License 2.0; `schema/check.R` says so.
+  ported from its `R/yaml.R` under the Apache License 2.0; `schema/yaml_guard.R` says so. A `<<`
+  alone as a value (`a: <<`, `- <<`) is read as the text `<<`, as sim.data reads it, and an empty
+  file is read with no warning.
+- A text value in a layer workflow file that starts with `expr(`, `exprs(`, `rlang::expr(` or
+  `rlang::exprs(` is refused before anything runs, at any level of the file: workr runs such a
+  parameter as R code. The YAML rule does not cover the rest: workflow files are code, and their
+  SQL runs as written.
+- Result names in layers 2 to 5 that differ only in letter case, from each other or from a raw
+  table, stop the run before anything runs and name both forms: on a disk that ignores case the
+  second file would overwrite the first.
 - The build stops when an earlier build left a hidden `.<id>-old-*` or `.<id>-new-*` folder in the
   build folder, names each one, and removes nothing.
-- Table ids in a run that differ only in letter case stop the build, as a repeated id does.
+- Table ids in a run that differ only in letter case stop the build, as a repeated id does. So
+  do two entries of run.json with the same snapshot, folder and file name, whatever its case.
 - A hidden file in a run's snapshots that run.json does not list stops the build; a `.DS_Store`,
   as in the raw copy, is ignored.
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2635 passing, 0 failing,
-  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2638
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2668 passing, 0 failing,
+  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2671
   passing, 0 failing, 0 skipped.
 - At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
   equals its raw column, and none is after the snapshot date.

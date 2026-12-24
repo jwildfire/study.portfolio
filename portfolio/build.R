@@ -266,6 +266,23 @@ read_published_run <- function(run_dir, doc, study_dir) {
     stop(sprintf("runs/%s/run.json lists tables %s at snapshot %s, ids that differ only in letter case; a table id must be unique within a snapshot, whatever its case.",
                  sid, paste0("`", forms, "`", collapse = " and "), d), call. = FALSE)
   }
+  # So do file names: two entries with the same snapshot, folder and file
+  # name, whatever its case, would be one file, and the second would
+  # overwrite the first.
+  folders <- vapply(run$tables, `[[`, character(1), "folder")
+  files <- vapply(run$tables, `[[`, character(1), "file")
+  file_keys <- paste(snaps, folders, tolower(files), sep = "/")
+  for (k in unique(file_keys[duplicated(file_keys)])) {
+    forms <- unique(files[file_keys == k])
+    at <- which(file_keys == k)[[1]]
+    where <- file.path("snapshots", snaps[[at]], folders[[at]])
+    if (length(forms) == 1) {
+      stop(sprintf("runs/%s/run.json lists the file `%s` in %s twice; each table needs a file of its own.",
+                   sid, forms, where), call. = FALSE)
+    }
+    stop(sprintf("runs/%s/run.json lists the files %s in %s, names that differ only in letter case; on a disk that ignores case they would be one file.",
+                 sid, paste0("`", forms, "`", collapse = " and "), where), call. = FALSE)
+  }
   # Every table is checked against run.json here, before build/<id> is
   # touched, and every file in the run's snapshots folder must be listed, so
   # a changed or unlisted file stops the build with the last build still in

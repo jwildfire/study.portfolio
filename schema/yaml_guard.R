@@ -8,11 +8,12 @@
 #   - the messages name the file kind ("study", "workflow", ...) passed in;
 #   - sim.data puts YAML 1.2 tags into the text before the parse, so numbers,
 #     block texts and words read as YAML 1.2 says. This project reads YAML as
-#     the yaml package does, so only one of those tags is kept: a ~, << or
-#     null with a byte of 0x80 or more right after it is marked as a text,
-#     which it is, where the yaml package would take it for no value or a
-#     merge key. The two patterns that found numbers and null are gone, and
-#     the scan runs no pattern at all;
+#     the yaml package does, so only the text tag is kept, in the same places
+#     as sim.data puts it: a ~, << or null with a byte of 0x80 or more right
+#     after it, and a << alone as a value (a: << or - <<), are marked as
+#     texts, where the yaml package would take them for no value or a merge
+#     key. The two patterns that found numbers and null are gone, and the
+#     scan runs no pattern at all;
 #   - a refusal is an error of class "yaml_refused", so callers can tell it
 #     from a file the yaml package cannot read.
 #
@@ -175,7 +176,8 @@ scan_yaml <- function(b) {
   ends_in_block <- ahead(mark)
   ends_in_flow <- ahead(mark | bracket | (b == 58L & c(bracket[-1L], FALSE)))
   # Whether null, Null or NULL starts at each place, by its bytes.
-  at3 <- function(j) c(b[-seq_len(j)], rep(10L, j))
+  # Padded first, so a file shorter than j bytes gives no recycling warning.
+  at3 <- function(j) c(b, rep(10L, j))[seq_along(b) + j]
   is_null <- (b == 110L & at3(1) == 117L & at3(2) == 108L & at3(3) == 108L) |
     (b == 78L & at3(1) == 117L & at3(2) == 108L & at3(3) == 108L) |
     (b == 78L & at3(1) == 85L & at3(2) == 76L & at3(3) == 76L)
@@ -322,12 +324,15 @@ scan_yaml <- function(b) {
       i <- j
     }
     # The yaml package takes these words for no value or a merge key, also
-    # when a byte of 0x80 or more goes on with them.
+    # when a byte of 0x80 or more goes on with them. A << alone is a merge
+    # key when a : follows it, which is refused; as a value (a: <<, - <<) the
+    # yaml package would give a merge marker, so it is marked as a text.
     word <- if (c == 126L) 1L else if (c == 60L && after[from] == 60L) 2L else if (is_null[from]) 4L else 0L
     if (word == 2L && one_line && next_text[from + 2L] == first) {
       if (is_name) return(found("merge", from))
       before <- "merge"
       before_at <- from
+      add[from] <- TRUE
     } else if (word > 0L && from + word <= n && b[from + word] >= 0x80L) {
       add[from] <- TRUE
     }

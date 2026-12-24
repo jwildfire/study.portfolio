@@ -142,7 +142,10 @@ the build needs git for the commit it records.
   anchors (`&`), aliases (`*`), tags (`!`), merge keys (`<<`), lists or mappings used as names
   (`?`), `%` directive lines, second documents, byte order marks past the very start, or escaped
   NULs; at most 1,000,000 bytes and 100 levels. The same signs in quotes, plain text, a block
-  text or a comment are fine. A refusal names the line and the construct.
+  text or a comment are fine. A refusal names the line and the construct. The rule does not make
+  a workflow file safe to run: workflow files are code, and their SQL runs as written. The one
+  more thing refused in layers 2 to 5 is a text value that starts with `expr(` or `exprs(`, which
+  workr would run as R code.
 - Build a portfolio's index into `build/` (ignored by git):
 
   ```sh

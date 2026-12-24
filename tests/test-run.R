@@ -405,6 +405,60 @@ test_that("the build stops when two table ids in one snapshot differ only in let
                fixed = TRUE)
 })
 
+test_that("the build stops when two entries of run.json would write one file", {
+  skip_without_sim_data()
+  r <- tiny("layers", layers = TRUE)
+  pick <- function(run) which(vapply(run$tables, function(t) t$table == "ADaM_ADSL" && t$snapshot == "2024-06-30", logical(1)))
+  # A second table id whose file name differs from ADaM_ADSL.csv only in case.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      dup <- run$tables[[pick(run)]]
+      dup$table <- "ADaM_ADSL_2"
+      dup$file <- "adam_adsl.csv"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+  })
+  expect_match(conditionMessage(err),
+               "lists the files `ADaM_ADSL.csv` and `adam_adsl.csv` in snapshots/2024-06-30/3_adam, names that differ only in letter case",
+               fixed = TRUE)
+  # And the same file name twice.
+  err <- build_after_break(r, function(run_dir) {
+    change_run(run_dir, function(run) {
+      dup <- run$tables[[pick(run)]]
+      dup$table <- "ADaM_ADSL_2"
+      run$tables[[length(run$tables) + 1]] <- dup
+      run
+    })
+  })
+  expect_match(conditionMessage(err), "lists the file `ADaM_ADSL.csv` in snapshots/2024-06-30/3_adam twice", fixed = TRUE)
+})
+
+test_that("a 1_raw YAML file the rule refuses stops the run before sim.data reads the folder", {
+  skip_without_sim_data()
+  root <- tiny_root()
+  raw <- file.path(root, "studies", "tiny-1", "workflows", "1_raw")
+  # A made-up file with an anchor, added to the copy. SOURCE.json is remade
+  # for it (same commit, its sha256 and the new tree hash), as make_raw_copy()
+  # would, so the copy check passes and the YAML rule is what stops the run.
+  writeLines(c("note: &n a", "other: *n"), file.path(raw, "reference", "anchored.yaml"))
+  src <- jsonlite::read_json(file.path(raw, "SOURCE.json"))
+  src$files[["reference/anchored.yaml"]] <- sha256_file(file.path(raw, "reference", "anchored.yaml"))
+  src$files <- src$files[sort_c(names(src$files))]
+  src$tree <- git_tree_id(raw, raw_copy_files(raw))
+  write_json_file(src, file.path(raw, "SOURCE.json"))
+  expect_length(check_raw_copy(raw, error = FALSE), 0)
+  # sim.data is loaded as the run loads it, and its reader is replaced, so a
+  # run that got past the rule would stop with "sim.data read the folder".
+  load_sim_data(src$commit)
+  testthat::local_mocked_bindings(ds_workflows = function(...) stop("sim.data read the folder"), .package = "sim.data")
+  out <- file.path(root, "runs")
+  err <- expect_error(run_study("tiny-1", out = out, root = root, quiet = TRUE), class = "yaml_refused")
+  expect_identical(conditionMessage(err),
+                   "The 1_raw/reference/anchored.yaml workflow file could not be read: line 1 holds an anchor (&); write the value out at each place, or put a text that starts with & in quotes.")
+  expect_false(dir.exists(out))
+})
+
 test_that("a build that fails while copying leaves the earlier build byte for byte", {
   skip_without_sim_data()
   r <- tiny("layers", layers = TRUE)

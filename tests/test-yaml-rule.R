@@ -41,8 +41,11 @@ test_that("each YAML shortcut is refused, naming its line and the construct", {
 
 test_that("the same signs in quotes, plain text, a block text or a comment are read as the yaml package reads them", {
   files <- list.files(file.path(rule_dir, "read"))
-  expect_length(files, 7)
-  for (f in files) {
+  expect_length(files, 9)
+  # A << alone as a value is read as the text "<<", as sim.data reads it,
+  # where the yaml package alone would give a merge marker.
+  as_text <- c("merge-sign-value.yaml", "merge-sign-item.yaml")
+  for (f in setdiff(files, as_text)) {
     path <- file.path(rule_dir, "read", f)
     expect_identical(refused_with(path), "", info = f)
     text <- readBin(path, "raw", file.size(path))
@@ -51,6 +54,31 @@ test_that("the same signs in quotes, plain text, a block text or a comment are r
   }
   # A byte order mark at the very start is taken off.
   expect_identical(read_checked_yaml(file.path(rule_dir, "read", "bom-at-start.yaml")), list(id = "a", seed = 5L))
+})
+
+test_that("a << alone as a value is a text, and as a name a refused merge key", {
+  value <- file.path(rule_dir, "read", "merge-sign-value.yaml")
+  item <- file.path(rule_dir, "read", "merge-sign-item.yaml")
+  expect_identical(refused_with(value), "")
+  expect_identical(refused_with(item), "")
+  expect_identical(read_checked_yaml(value), list(id = "a", note = "<<"))
+  expect_identical(read_checked_yaml(item), c("a", "<<"))
+  # Without the rule the yaml package would give a merge marker, not the text.
+  expect_s3_class(yaml::yaml.load("a: <<\n")$a, "_yaml.merge_")
+  expect_match(refused_with(written_yaml("<<: {a: 1}\n")), "line 1 holds a merge key (<<)", fixed = TRUE)
+})
+
+test_that("an empty file and a one-byte file are read with no warning", {
+  empty <- written_yaml(bytes = raw(0))
+  expect_no_warning(text <- checked_yaml_text(empty))
+  expect_identical(text, "\n")
+  expect_null(read_checked_yaml(empty))
+  # A line break alone, and a letter alone: the rule adds the line break a
+  # file must end with.
+  expect_no_warning(text <- checked_yaml_text(written_yaml(bytes = as.raw(10L))))
+  expect_identical(text, "\n")
+  expect_no_warning(text <- checked_yaml_text(written_yaml("a")))
+  expect_identical(text, "a\n")
 })
 
 test_that("~, << and null followed by a letter outside ASCII are texts", {
@@ -109,6 +137,26 @@ test_that("a refused layer file stops the run before workr reads it", {
   err <- tryCatch(layer_plan(dir), error = conditionMessage)
   expect_match(err, "3_adam/X.yaml: The workflow file could not be read: line 4 holds an anchor", fixed = TRUE)
   expect_match(err, "3_adam/_config.yaml: The workflow file could not be read: line 1 holds a tag", fixed = TRUE)
+})
+
+test_that("a layer file with a value workr would run as R code stops the run before workr reads it", {
+  dir <- withr::local_tempdir()
+  dir.create(file.path(dir, "3_adam"))
+  # Made up: one step parameter written as expr(, and one deeper down written
+  # as rlang::exprs( after white space.
+  writeLines(c("meta:", "  Type: ADaM", "  ID: X", "steps:",
+               "  - name: workr::RunQuery", "    output: ADaM_X",
+               "    params:", "      df: Raw_SUBJ", "      strQuery: \"expr(Sys.time())\""),
+             file.path(dir, "3_adam", "X.yaml"))
+  writeLines(c("meta:", "  Type: ADaM", "  ID: Y", "  Notes:", "    - a", "    - more:", "        deep: \"  rlang::exprs(a)\"",
+               "steps: []"),
+             file.path(dir, "3_adam", "Y.yaml"))
+  err <- tryCatch(layer_plan(dir), error = conditionMessage)
+  expect_match(err, "3_adam/X.yaml holds a text that workr would run as R code: `expr(Sys.time())`", fixed = TRUE)
+  expect_match(err, "3_adam/Y.yaml holds a text that workr would run as R code: `  rlang::exprs(a)`", fixed = TRUE)
+  # The same words not at the start, or as a name, are fine.
+  expect_identical(runs_as_code(list(a = "x expr(1)", "expr(" = "b", c = list(1L, TRUE, NULL))), character())
+  expect_identical(runs_as_code(list(a = list(b = c("ok", "\texprs(1)")))), "\texprs(1)")
 })
 
 test_that("every study file, example, portfolio file and layer file in the project passes the rule", {
