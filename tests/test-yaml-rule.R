@@ -73,6 +73,14 @@ test_that("the rule and the yaml package agree on where a text ends: checked wit
   expect_match(refused_with(written_yaml("l: ['a':&x b]\n")), "line 1 holds an anchor (&)", fixed = TRUE)
   expect_match(refused_with(written_yaml('l: {"a":&x b, c: *x}\n')), "line 1 holds an anchor (&)", fixed = TRUE)
   expect_match(refused_with(written_yaml('l: ["a":!!str b]\n')), "line 1 holds a tag (!)", fixed = TRUE)
+  # Outside brackets a name needs a space after its colon, in quotes or not.
+  # The rule passes this one-line file; the yaml package then stops, and
+  # nothing is read: no anchor is made.
+  top <- written_yaml('"a":&x b\n')
+  expect_identical(refused_with(top), "")
+  read <- "nothing"
+  expect_error(read <- read_checked_yaml(top), "did not find expected <document start>", fixed = TRUE)
+  expect_identical(read, "nothing")
 })
 
 test_that("a << alone as a value is a text, and as a name a refused merge key", {

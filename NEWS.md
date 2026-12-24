@@ -56,9 +56,10 @@ date and the reported adverse event term. The SDTM and ADaM tables now read them
 
 ## How it was checked
 
-- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2678 passing, 0 failing,
-  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). With it set: 2681
-  passing, 0 failing, 0 skipped.
+- `Rscript -e 'testthat::test_dir("tests", stop_on_failure = TRUE)'`: 2681 passing, 0 failing,
+  1 skipped (the YAML case set, which needs `STUDY_PORTFOLIO_YAML_CASES`). The case set is
+  sim.data's own, kept outside this repository, and it still changes, so no count is given
+  for a run with it: such a run compares every file in the set with sim.data's sentence for it.
 - The YAML rule was checked with version 2.3.12 of the yaml package. A test names that version
   and is red with any other, until the rule is checked again with it.
 - At both demo-301 snapshots every end date in SDTM_DM, SDTM_DS, SDTM_EX, ADaM_ADSL and ADaM_ADAE
