@@ -72,7 +72,7 @@ test_that("a seed given as a block text is refused, whatever its indicator", {
   }
 })
 
-test_that("the four seeds the brief names are refused, as the run path refuses them too", {
+test_that("the seeds 017, 1e3, 0o17 and 08 are refused, as the run path refuses them too", {
   for (v in c("017", "1e3", "0o17", "08")) {
     path <- demo_with_seed(paste("seed:", v))
     err <- tryCatch(check_study(path), error = function(e) e)
